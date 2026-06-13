@@ -49,14 +49,10 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-BOT_TOKEN = "8062106287:AAFYwGhOGugldkEc9QSg4RzD8yPB-w3_fCY".strip()
+# Secrets and bot identity are loaded from .env via optimus.config (no hardcoded token).
+from optimus.config import BOT_TOKEN, PROVIDER_TOKEN, ADMIN_ID, BOT_USERNAME
 if not BOT_TOKEN:
-    raise ValueError("BOT_TOKEN environment variable is required")
-PROVIDER_TOKEN = ""
-ADMIN_ID = 8311802199
-
-# Bot username for bonus check
-BOT_USERNAME = "Librate"
+    raise ValueError("BOT_TOKEN is not set — add it to your .env file (see .env.example)")
 
 # Data file path
 BOT_DB = "bot_data.db"  # SQLite database (fresh start)

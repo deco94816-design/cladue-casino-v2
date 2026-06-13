@@ -10,4 +10,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # Run the bot
-CMD ["python", "casino v5 (1).py"]
+CMD ["python", "-m", "optimus"]

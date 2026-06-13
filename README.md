@@ -19,5 +19,19 @@
 - `httpx` (async HTTP requests)
 - `sqlite3` (robust file-based storage)
 
+## ▶️ Running
+1. Copy `.env.example` to `.env` and set `BOT_TOKEN` (from @BotFather) and admin IDs.
+2. Install deps: `pip install -r requirements.txt`
+3. Start the bot:
+
+   ```bash
+   python -m optimus      # canonical entrypoint
+   python run.py          # same, with a dependency pre-flight check
+   ```
+
+   > Do **not** run `librate_casino.py` directly — it must be imported as the
+   > `librate_casino` module (the game modules depend on this), so it now exits
+   > with a reminder if executed as a script.
+
 ## 📫 Contact
 Created by **[Amex](https://t.me/exiff)**.

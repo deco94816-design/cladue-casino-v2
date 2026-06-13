@@ -20,16 +20,16 @@ call .venv\Scripts\activate.bat
 
 REM Check dependencies
 echo Checking dependencies...
-pip install "python-telegram-bot[job-queue]" httpx Pillow aiohttp fastapi uvicorn python-dotenv -q 2>nul
+pip install -r requirements.txt -q 2>nul
 
-REM Run the bot
+REM Run the bot (token is read from .env — never hardcoded)
 echo.
 echo ========================================
-echo Bot Token: 8062106287:AAFYwGhOGugldkEc9QSg4RzD8yPB-w3_fCY
+echo Starting bot via: python -m optimus
 echo ========================================
 echo.
 
-python "librate_casino.py"
+python -m optimus
 
 REM If bot exits, show exit code
 if errorlevel 1 (

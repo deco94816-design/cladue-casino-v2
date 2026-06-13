@@ -3,7 +3,7 @@
 ## ✅ Pre-Launch Checklist
 
 ### Configuration Complete:
-- ✅ Bot Token Updated: `8062106287:AAHsF_Goc_ObrYgqNCKr0dyjZqJSPrKkb9I`
+- ✅ Bot token configured in `.env` (`BOT_TOKEN=...`) — never hardcoded in source
 - ✅ All Python Modules Installed
 - ✅ All Files Syntax Verified
 - ✅ Virtual Environment Configured
@@ -22,31 +22,22 @@ double-click: run_bot.bat
 ```
 **What it does:**
 - Creates virtual environment (if needed)
-- Installs dependencies automatically
-- Launches the bot
-- Displays any errors
+- Installs dependencies from `requirements.txt`
+- Launches the bot via `python -m optimus`
 
-### Option 2: PowerShell
-```powershell
-.\.venv\Scripts\Activate.ps1
-python "casino v5 (1).py"
-```
-
-### Option 3: Python Launcher Script
+### Option 2: Package entrypoint (canonical)
 ```bash
-python launch_bot.py
+python -m optimus
 ```
-**What it does:**
-- Runs pre-launch verification checks
-- Confirms all dependencies installed
-- Validates bot token is set
-- Starts the bot application
 
-### Option 4: Direct Terminal
+### Option 3: Convenience launcher (with dependency pre-flight)
 ```bash
-cd "c:\Users\Administrator\Downloads\Telegram Desktop"
-python "casino v5 (1).py"
+python run.py
 ```
+
+> ⚠️ Do **not** run `librate_casino.py` directly. It must be imported as the
+> `librate_casino` module (the game modules depend on this); executing it as a
+> script now exits with a reminder.
 
 ---
 
@@ -79,7 +70,7 @@ admin_list = {ADMIN_ID, 8311802199, YOUR_USER_ID}
 ```
 
 ### Game Settings
-Located in `casino v5 (1).py`:
+Located in `librate_casino.py` (secrets live in `.env` via `optimus/config.py`):
 ```python
 MIN_WITHDRAWAL = 200          # Minimum Stars to withdraw
 BONUS_MIN = 30                # Minimum bonus amount
@@ -189,10 +180,11 @@ Error: "Network error when calling Telegram API"
 - Restrict database file permissions
 - Enable SQLite encryption for production
 
-### Current Token Location:
-```python
-# File: casino v5 (1).py, Line 46
-BOT_TOKEN = "8062106287:AAHsF_Goc_ObrYgqNCKr0dyjZqJSPrKkb9I"
+### Token Location:
+The token is loaded from the `.env` file (gitignored), never stored in source:
+```bash
+# File: .env
+BOT_TOKEN=your_token_here
 ```
 
 ---
@@ -258,5 +250,5 @@ Current Status:
 - ✅ Configuration: Complete
 - ✅ Dependencies: Installed
 - ✅ Syntax: Valid
-- ✅ Token: Set (8062106287:...)
+- ✅ Token: Set via `.env`
 - ✅ Ready to Run: YES
