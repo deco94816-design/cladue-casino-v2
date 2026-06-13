@@ -6,7 +6,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 
-import __main__ as lc
+import librate_casino as lc  # shared bot runtime (one module instance via `python -m optimus`)
 from storage import db
 
 def build_challenge_message(game_type: str, bet: float, mode: str, target: int, creator_id: int):

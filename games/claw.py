@@ -6,7 +6,7 @@ from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 
 from storage import db
-import __main__ as lc
+import librate_casino as lc  # shared bot runtime (one module instance via `python -m optimus`)
 
 # Claw Machine Game Configuration
 TOYS = {

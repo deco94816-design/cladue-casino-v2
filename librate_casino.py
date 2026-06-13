@@ -5759,6 +5759,11 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         import games.pvp as pvp
         await pvp.handle_pvp_callback(update, context)
         return
+        
+    if data.startswith("tower_"):
+        import games.tower as tower
+        await tower.handle_tower_callback(update, context)
+        return
 
     if data.startswith("deposit_"):
         if data == "deposit_custom":
@@ -12282,6 +12287,9 @@ def main():
     application.add_handler(CommandHandler("football", football_game))
     application.add_handler(CommandHandler("basket", basket_game))
     application.add_handler(CommandHandler("demo", demo_command))
+    
+    import games.tower as tower
+    application.add_handler(CommandHandler("tower", tower.tower_command))
 
     # Predict game
     application.add_handler(CommandHandler("predict", predict_command))
@@ -12389,4 +12397,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # The game modules import this file as `librate_casino`. Running it directly
+    # would load it as `__main__`, creating a SECOND, state-isolated copy and
+    # breaking shared balances/state. Always launch via the package entrypoint.
+    raise SystemExit(
+        "Run the bot with:  python -m optimus\n"
+        "(do not run librate_casino.py directly — it must be imported as "
+        "`librate_casino`, not executed as `__main__`)."
+    )

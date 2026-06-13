@@ -14,7 +14,7 @@ try:
 except:
     PTB_SUPPORTS_STYLE = False
 
-import __main__ as lc
+import librate_casino as lc  # shared bot runtime (one module instance via `python -m optimus`)
 
 ROULETTE_STICKERS_FILE = "roulette_stickers.json"
 
