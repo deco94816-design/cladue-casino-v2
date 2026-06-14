@@ -7203,17 +7203,6 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # PREDICT GAME (Dice Number Prediction)
 # ============================================================
 
-def predict_get_multiplier(selected, selection_type):
-    """Calculate multiplier based on selection count with house edge"""
-    if selection_type in ("even", "odd", "low", "high"):
-        count = 3
-    else:
-        count = len(selected)
-    if count == 0 or count >= 6:
-        return 0.0
-    raw = 6.0 / count
-    mult = round(raw * (1 - PREDICT_HOUSE_EDGE), 2)
-    return mult
 
 
 def predict_build_message(user_id, session):
@@ -11443,6 +11432,7 @@ import games.roulette as roulette
 # Dice family extracted to games/dice; re-import the handlers so existing
 # call sites (button_callback, main, handle_game_emoji registration) resolve them.
 from games.mines.engine import MinesGame
+from games.predict.engine import predict_get_multiplier
 import games.dice.handlers as dice
 from games.dice.handlers import (
     start_game, dice_game, dart_game, football_game, basket_game, bowl_game,
