@@ -2653,33 +2653,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     register_menu_owner(menu_sent, user_id)
 
 
-@handle_errors
-async def play_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_id = update.effective_user.id
-    get_or_create_profile(user_id, update.effective_user.username or update.effective_user.first_name)
-    
-    keyboard = [
-        [
-            InlineKeyboardButton(t("game_dice", user_id=user_id), callback_data="play_game_dice"),
-            InlineKeyboardButton(t("game_bowling", user_id=user_id), callback_data="play_game_bowl"),
-        ],
-        [
-            InlineKeyboardButton(t("game_darts", user_id=user_id), callback_data="play_game_dart"),
-            InlineKeyboardButton(t("game_football", user_id=user_id), callback_data="play_game_football"),
-        ],
-        [
-            InlineKeyboardButton(t("game_basketball", user_id=user_id), callback_data="play_game_basket"),
-            InlineKeyboardButton(t("game_coinflip", user_id=user_id), callback_data="play_game_coinflip"),
-        ]
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    
-    play_text = t("play_text", user_id=user_id)
-    sent = await send_bot_reply_html(
-        update.message, play_text, message_key="play",
-        reply_markup=reply_markup, chat_id=update.effective_chat.id
-    )
-    register_menu_owner(sent, user_id)
 
 
 # ==================== CASINO LEVELS SYSTEM ====================
@@ -2825,55 +2798,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_html(help_text)
 
 
-@handle_errors
-async def balance_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    global STARS_TO_USD
-    user_id = update.effective_user.id
-    balance = get_user_balance(user_id)
-    
-    ton_price = await get_ton_price_usd()
-    if ton_price:
-        STARS_TO_USD = ton_price / 200
-        
-    usd_value = balance * STARS_TO_USD
-    
-    text = (
-        "💰 <b>Your Balance</b>\n\n"
-        f"⭐ Stars: <b>{int(balance)}</b> ⭐\n"
-        f"💵 USD: <b>${usd_value:.2f}</b>"
-    )
-    
-    await update.message.reply_html(text)
 
 
-@handle_errors
-async def deposit_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_id = update.effective_user.id
-    keyboard = [
-        [
-            InlineKeyboardButton("10 ⭐", callback_data="deposit_10"),
-            InlineKeyboardButton("25 ⭐", callback_data="deposit_25"),
-        ],
-        [
-            InlineKeyboardButton("50 ⭐", callback_data="deposit_50"),
-            InlineKeyboardButton("100 ⭐", callback_data="deposit_100"),
-        ],
-        [
-            InlineKeyboardButton("250 ⭐", callback_data="deposit_250"),
-            InlineKeyboardButton("500 ⭐", callback_data="deposit_500"),
-        ],                [
-                    InlineKeyboardButton(t("custom_amount_button", user_id=user_id), callback_data="deposit_custom"),
-                ],
-        [
-            InlineKeyboardButton(t("crypto_deposit_button", user_id=user_id), callback_data="crypto_deposit"),
-        ]
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    sent = await send_bot_reply_html(
-        update.message, t("select_deposit", user_id=user_id), message_key="deposit",
-        reply_markup=reply_markup, chat_id=update.effective_chat.id
-    )
-    register_menu_owner(sent, update.effective_user.id)
 
 
 
@@ -3102,45 +3028,6 @@ async def mines_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-@handle_errors
-async def custom_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_id = update.effective_user.id
-    if not context.args or len(context.args) == 0:
-        await update.message.reply_html(
-            "💳 <b>Custom Deposit</b>\n\n"
-            "Usage: /custom <amount>\n"
-            "Example: /custom 150\n\n"
-            "Minimum: 1 ⭐\n"
-            "Maximum: 10000 ⭐"
-        )
-        return
-
-    try:
-        amount = int(context.args[0])
-
-        if amount < 1:
-            await update.message.reply_html(translate_text("❌ Minimum deposit is 1 ⭐", user_id=user_id))
-            return
-
-        if amount > 10000:
-            await update.message.reply_html(translate_text("❌ Maximum deposit is 10000 ⭐", user_id=user_id))
-            return
-        
-        title = f"Deposit {amount} Stars"
-        description = f"Add {amount} ⭐ to your game balance"
-        payload = f"deposit_{amount}_{update.effective_user.id}"
-        prices = [LabeledPrice("Stars", amount)]
-        
-        await update.message.reply_invoice(
-            title=title,
-            description=description,
-            payload=payload,
-            provider_token=PROVIDER_TOKEN,
-            currency="XTR",
-            prices=prices
-        )
-    except ValueError:
-        await update.message.reply_html(translate_text("❌ Invalid amount! Please enter a number.", user_id=user_id))
 
 
 
@@ -7069,6 +6956,7 @@ from bot.info_cmds import com_command, cmd_command, support_command
 from bot.lang_cmds import lang_command, setlang_command
 from bot.admin_tools import admin_command, today_command, user_command, steal_command, emoji_command, set_video_command
 from bot.bonus_cmds import weekly_command, bonus_command, referral_command
+from bot.user_cmds import play_command, balance_command, deposit_command, custom_deposit
 import games.dice.handlers as dice
 from games.dice.handlers import (
     start_game, dice_game, dart_game, football_game, basket_game, bowl_game,
