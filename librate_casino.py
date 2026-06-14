@@ -7128,73 +7128,8 @@ async def user_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 
-@handle_errors
-async def lang_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Change user language preference"""
-    if not update.message:
-        return
-
-    user_id = update.effective_user.id
-    current_lang = user_languages.get(user_id, "en")
-
-    lang_options = [
-        ("🇬🇧 English", "en"),
-        ("🇷🇺 Ð ÑÑÑÐºÐ¸Ð¹", "ru"),
-        ("🇩🇪 Deutsch", "de"),
-        ("🇫🇷 Français", "fr"),
-        ("🇨🇳 中文", "zh"),
-    ]
-
-    # Build buttons — 2 per row, checkmark on current
-    keyboard = []
-    row = []
-    for label, code in lang_options:
-        mark = " ✓" if code == current_lang else ""
-        row.append(InlineKeyboardButton(f"{label}{mark}", callback_data=f"set_lang_{code}"))
-        if len(row) == 2:
-            keyboard.append(row)
-            row = []
-    if row:
-        keyboard.append(row)
-
-    reply_markup = InlineKeyboardMarkup(keyboard)
-
-    lang_names = {"en": "English", "ru": "Ð ÑÑÑÐºÐ¸Ð¹", "de": "Deutsch", "fr": "Français", "zh": "中文"}
-    current_name = lang_names.get(current_lang, "English")
-
-    await update.message.reply_html(
-        f"🌐 <b>Language Selection</b>\n\n"
-        f"Current language: <b>{current_name}</b>\n\n"
-        f"Select your preferred language:",
-        reply_markup=reply_markup
-    )
 
 
-@handle_errors
-async def setlang_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Change bot language (admin only - for global default)"""
-    if not update.message:
-        return
-    
-    user_id = update.effective_user.id
-    
-    if not is_admin(user_id):
-        await update.message.reply_html(t("admin_only", user_id=user_id))
-        return
-    
-    global bot_language
-    
-    # Toggle language
-    if bot_language == "en":
-        bot_language = "ru"
-        message = t("language_changed_ru", user_id=user_id)
-    else:
-        bot_language = "en"
-        message = t("language_changed_en", user_id=user_id)
-    
-    db.set_bot_language(bot_language)
-    await update.message.reply_html(message)
-    logger.info(f"Admin {user_id} changed bot language to {bot_language}")
 
 
 
@@ -7634,6 +7569,7 @@ from bot.user_stats import (get_user_level, get_level_progress, format_level_dis
 from bot.admin_events import (rainevent_command, jackpot_command, doubledeposit_command, tripledeposit_command, goldenhour_command, stopgoldenhour_command, cashbackevent_command, stopcashback_command, eventstatus_command, stream_command, streamoff_command)
 from bot.admin_misc import bankroll_command, perform_broadcast, broadcast_command
 from bot.info_cmds import com_command, cmd_command, support_command
+from bot.lang_cmds import lang_command, setlang_command
 import games.dice.handlers as dice
 from games.dice.handlers import (
     start_game, dice_game, dart_game, football_game, basket_game, bowl_game,
