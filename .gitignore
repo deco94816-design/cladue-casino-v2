@@ -18,6 +18,11 @@ backups/
 
 # Environment variables
 .env
+.env.test
+
+# Run logs (contain bot token in API URLs)
+*.log
+.claude/
 
 # IDE
 .idea/
