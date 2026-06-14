@@ -7637,109 +7637,6 @@ async def process_gift_after_payment(update: Update, context: ContextTypes.DEFAU
         context.user_data['gift_target_username'] = None
 
 
-@handle_errors
-async def bankroll_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Show or set bankroll. Admins can set; everyone can view."""
-    global casino_bankroll_usd
-    user_id = update.effective_user.id
-
-    # Admin setting value
-    if is_admin(user_id):
-        if context.args and len(context.args) >= 1:
-            try:
-                amount = float(context.args[0])
-                casino_bankroll_usd = amount
-                save_data()
-                await update.message.reply_html(
-                    f"✅ Bankroll updated.\n\n🏦 Casino Bankroll\n💵 USD: ${casino_bankroll_usd:,.2f}"
-                )
-                return
-            except ValueError:
-                pass  # fall through to prompt
-        
-        # Prompt admin for amount if not provided or invalid
-        context.user_data['waiting_for_bankroll'] = True
-        await update.message.reply_html(
-            "🏦 <b>Set Casino Bankroll</b>\n\n"
-            "Send the bankroll amount in USD (e.g., 2493.23)."
-        )
-        return
-    
-    # Non-admins: always read fresh live value from DB
-    casino_bankroll_usd = db.get_casino_bankroll()
-    await update.message.reply_html(
-        f"🏦 <b>Casino Bankroll</b>\n\n"
-        f"💵 <b>${casino_bankroll_usd:,.2f}</b>"
-    )
-
-
-@handle_errors
-
-
-
-
-
-async def perform_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE, source_message):
-    """Copy the admin's message to all known users who started the bot."""
-    admin_id = update.effective_user.id
-    total = 0
-    sent = 0
-    errors = 0
-    
-    # We consider all known user_ids from profiles as started users
-    target_users = list(user_profiles.keys())
-    total = len(target_users)
-    
-    for uid in target_users:
-        try:
-            await context.bot.copy_message(
-                chat_id=uid,
-                from_chat_id=source_message.chat_id,
-                message_id=source_message.message_id
-            )
-            sent += 1
-            await asyncio.sleep(0.05)
-        except Forbidden:
-            errors += 1
-        except Exception:
-            errors += 1
-    
-    await context.bot.send_message(
-        chat_id=admin_id,
-        text=translate_text(
-            f"✅ Broadcast finished.\n"
-            f"Total users: {total}\n"
-            f"Sent: {sent}\n"
-            f"Failed: {errors}",
-            user_id=admin_id
-        )
-    )
-
-
-@handle_errors
-async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Prompt admin for a message to broadcast to all users."""
-    user_id = update.effective_user.id
-    
-    # Must be admin
-    if not is_admin(user_id):
-        await update.message.reply_html(translate_text("❌ Only admins can broadcast.", user_id=user_id))
-        return
-    
-    # Only accept in private chat
-    if update.effective_chat.type != "private":
-        await update.message.reply_html(translate_text("❌ Use this command in DM with the bot.", user_id=user_id))
-        return
-    
-    broadcast_waiting.add(user_id)
-    await update.message.reply_html(
-        translate_text(
-            "📢 <b>Broadcast Mode</b>\n\n"
-            "Send the message you want to broadcast.\n"
-            "Supports text, photos, videos, audio (mp3), documents, etc.\n\n"
-            "Use /cancel to exit."
-        )
-    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -7875,6 +7772,7 @@ from bot.network_cmds import (addbot_command, removebot_command, syncbot_command
 from bot.admin_economy import (addadmin_command, addbal_command, removebal_command, setbal_command, resetbal_command, transferbal_command, topbal_command, totalbal_command, freeze_command, unfreeze_command, removeadmin_command, listadmins_command, ban_command, unban_command)
 from bot.user_stats import (get_user_level, get_level_progress, format_level_display, levels_command, profile_command, send_or_edit_history, history_command, format_matches_page, matches_command, leaderboard_command)
 from bot.admin_events import (rainevent_command, jackpot_command, doubledeposit_command, tripledeposit_command, goldenhour_command, stopgoldenhour_command, cashbackevent_command, stopcashback_command, eventstatus_command, stream_command, streamoff_command)
+from bot.admin_misc import bankroll_command, perform_broadcast, broadcast_command
 import games.dice.handlers as dice
 from games.dice.handlers import (
     start_game, dice_game, dart_game, football_game, basket_game, bowl_game,
