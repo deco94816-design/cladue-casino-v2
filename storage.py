@@ -46,17 +46,25 @@ class Database:
         self.path = path
         self._lock = threading.RLock()
         self._conn: sqlite3.Connection | None = None
+        self._schema_ready = False
 
     def _connect(self) -> sqlite3.Connection:
         if self._conn is None:
             self._conn = sqlite3.connect(self.path, check_same_thread=False)
             self._conn.row_factory = sqlite3.Row
+            # WAL gives better read/write concurrency; NORMAL sync is the
+            # standard safe pairing with WAL. Persistent for the DB file.
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=NORMAL")
         return self._conn
 
     def get_db_connection(self) -> sqlite3.Connection:
         with self._lock:
             conn = self._connect()
-            self._init_schema(conn)
+            if not self._schema_ready:
+                # Schema is idempotent but expensive; run it once, not on every call.
+                self._init_schema(conn)
+                self._schema_ready = True
             return conn
 
     def _init_schema(self, conn: sqlite3.Connection) -> None:
@@ -197,6 +205,13 @@ class Database:
             conn.execute("ALTER TABLE claw_stickers ADD COLUMN sticker_position INTEGER")
         except sqlite3.OperationalError:
             pass # Column already exists
+        # Indexes for hot-path lookups (additive; safe to run repeatedly).
+        conn.executescript(
+            """
+            CREATE INDEX IF NOT EXISTS idx_game_history_user ON game_history(user_id);
+            CREATE INDEX IF NOT EXISTS idx_deposits_status   ON deposits(status);
+            """
+        )
         conn.commit()
 
     # --- settings ---

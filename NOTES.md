@@ -40,6 +40,18 @@ each currently entangled with the ~50 shared module globals in `librate_casino.p
 - The ~50 module globals — introduce a single `state` container so handlers can be
   moved out of the monolith safely.
 
+## ❓ Roadmap "math.floor" fix — needs a target (NOT applied)
+The full-decomposition roadmap grouped a `math.floor` fix under the storage layer,
+but `storage.py` stores balances/bets/wins as faithful `float`s with no rounding —
+there is no flooring bug to fix there. Applying an unspecified floor to balances
+would silently change real user balances, so it was **deliberately not applied**.
+If you meant a specific payout/withdrawal/stars-conversion calc (likely in
+`librate_casino.py`, not storage), point me at it and I'll apply it precisely.
+
+Applied in Phase 2 (storage): WAL + `synchronous=NORMAL`, indexes on
+`game_history(user_id)` and `deposits(status)`, and a run-once `_init_schema`
+guard (it previously re-ran all DDL + 3 caught-exception ALTERs on every call).
+
 ## ⚠️ Environment
 - At refactor time the `C:` drive was **100% full (0 bytes free)**. A casino bot
   writes to SQLite and `backups/` continuously — a full disk will cause failed
