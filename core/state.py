@@ -43,3 +43,26 @@ class State:
 
 # Process-wide singleton.
 state = State()
+
+
+class ModuleState:
+    """A ``State``-shaped view backed by another module's globals.
+
+    Lets ``core.wallet.Wallet`` operate on the monolith's existing module-level
+    globals without migrating the ~158 read/write sites: attribute reads/writes
+    are proxied to the backing module's globals via ``field_map`` (state field
+    name -> backing global name). Both the monolith's ``global x; x = ...`` and
+    the wallet's ``state.x = ...`` therefore hit the very same global, so there
+    is a single source of truth and behaviour is unchanged.
+    """
+
+    def __init__(self, module, field_map: dict[str, str]) -> None:
+        object.__setattr__(self, "_mod", module)
+        object.__setattr__(self, "_map", field_map)
+
+    def __getattr__(self, name: str):
+        # only called when `name` isn't a real instance attribute (_mod/_map are)
+        return getattr(self._mod, self._map.get(name, name))
+
+    def __setattr__(self, name: str, value) -> None:
+        setattr(self._mod, self._map.get(name, name), value)

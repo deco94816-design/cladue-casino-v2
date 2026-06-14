@@ -56,6 +56,7 @@ def _run_reference(lc, sc):
     label, user, amount, game, bankroll, jackpot, gend, gmult, is_adm = sc
     fake = FakeDB(admins={user} if is_adm else set())
     lc.db = fake
+    lc.wallet.db = fake  # lc.wallet captured the real db at import; patch it for isolation
     lc.casino_bankroll_usd = bankroll
     lc.active_jackpot_stars = jackpot
     lc.golden_hour_end_dt = gend

@@ -70,6 +70,26 @@ from optimus.config import BOT_TOKEN, PROVIDER_TOKEN, ADMIN_ID, BOT_USERNAME
 if not BOT_TOKEN:
     raise ValueError("BOT_TOKEN is not set — add it to your .env file (see .env.example)")
 
+# ---- Economic core: logic lives in core.wallet, operating on a ModuleState view
+# of this module's existing globals (single source of truth, zero call-site churn).
+import sys as _sys
+from core.state import ModuleState
+from core.wallet import Wallet
+_BANKROLL_FLOOR_USD = 10000.0
+_state = ModuleState(_sys.modules[__name__], {
+    "stars_to_usd": "STARS_TO_USD",
+    "casino_bankroll_usd": "casino_bankroll_usd",
+    "bankroll_floor_usd": "_BANKROLL_FLOOR_USD",
+    "active_jackpot_stars": "active_jackpot_stars",
+    "jackpot_notify_queue": "_jackpot_notify_queue",
+    "golden_hour_end_dt": "golden_hour_end_dt",
+    "golden_hour_mult_val": "golden_hour_mult_val",
+    "bankroll_win_blocked": "_bankroll_win_blocked",
+    "admin_list": "admin_list",
+    "frozen_users": "frozen_users",
+})
+wallet = Wallet(_state, db)
+
 # Data file path
 BOT_DB = "bot_data.db"  # SQLite database (fresh start)
 DATA_FILE = "bot_data.json"  # JSON data file
@@ -724,7 +744,7 @@ def save_coinflip_stickers():
 
 
 def is_admin(user_id):
-    return db.is_admin(user_id) or user_id in admin_list  # Check both for compatibility
+    return wallet.is_admin(user_id)  # db.is_admin OR membership in admin_list
 
 
 def is_banned(user_id):
@@ -743,9 +763,7 @@ def is_frozen(user_id):
 
 
 def get_user_balance(user_id):
-    if is_admin(user_id):
-        return ADMIN_BALANCE
-    return db.get_user_balance(user_id)
+    return wallet.get_user_balance(user_id)
 
 
 # ==================== TRANSLATION SYSTEM ====================
@@ -1268,52 +1286,21 @@ def translate_text(text, user_id=None):
 
 
 def set_user_balance(user_id, amount):
-    if not is_admin(user_id):
-        db.set_user_balance(user_id, amount)
+    return wallet.set_user_balance(user_id, amount)
 
 
 def adjust_bankroll_usd(delta_usd: float):
     """Update casino bankroll by delta_usd USD, enforcing $10,000 floor."""
-    global casino_bankroll_usd
-    new_val = round(casino_bankroll_usd + delta_usd, 2)
-    casino_bankroll_usd = max(10000.0, new_val)
-    db.set_casino_bankroll(casino_bankroll_usd)
+    return wallet.adjust_bankroll_usd(delta_usd)
 
 
 def bankroll_can_pay(payout_stars: int) -> bool:
     """Returns True if the casino bankroll can cover this payout in USD."""
-    return casino_bankroll_usd >= round(payout_stars * STARS_TO_USD, 2)
+    return wallet.bankroll_can_pay(payout_stars)
 
 
 def adjust_user_balance(user_id, amount, game=False):
-    global active_jackpot_stars
-    if not is_admin(user_id):
-        if game:
-            if amount > 0:
-                # Win: check if bankroll can cover the payout
-                payout_usd = round(amount * STARS_TO_USD, 2)
-                if casino_bankroll_usd < payout_usd:
-                    _bankroll_win_blocked.add(user_id)
-                    logger.warning(f"[BANKROLL] Win BLOCKED user={user_id} payout=${payout_usd:.2f} bankroll=${casino_bankroll_usd:.2f}")
-                    return False
-                _bankroll_win_blocked.discard(user_id)
-                adjust_bankroll_usd(-payout_usd)
-            else:
-                # Loss: bankroll gains the bet amount
-                adjust_bankroll_usd(round(-amount * STARS_TO_USD, 2))
-        if amount > 0:
-            # Golden hour: boost all game wins
-            if golden_hour_end_dt and datetime.now() < golden_hour_end_dt:
-                amount = int(round(amount * golden_hour_mult_val))
-            # Jackpot: first game win claims the pot
-            if active_jackpot_stars > 0:
-                jackpot_won = int(active_jackpot_stars)
-                active_jackpot_stars = 0
-                _jackpot_notify_queue.append((user_id, jackpot_won))
-                db.adjust_user_balance(user_id, amount + jackpot_won)
-                return True
-        db.adjust_user_balance(user_id, amount)
-    return True
+    return wallet.adjust_user_balance(user_id, amount, game)
 
 
 def register_menu_owner(message, owner_id):
