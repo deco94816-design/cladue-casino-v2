@@ -11,7 +11,7 @@ many ``from librate_casino import t, translate_text`` call sites resolve unchang
 
 import re
 
-from languages import get_lang_string
+from optimus.languages import get_lang_string
 
 import librate_casino as lc
 
@@ -369,7 +369,7 @@ def translate_text(text, user_id=None):
 
     # For de/fr/zh — build translation map from language files (en→target)
     if user_lang in ("de", "fr", "zh"):
-        from languages import LANG_STRINGS
+        from optimus.languages import LANG_STRINGS
         en_strings = LANG_STRINGS.get("en", {})
         target_strings = LANG_STRINGS.get(user_lang, {})
         result = text

@@ -32,7 +32,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from core.storage import db
 from auto_deposit import setup_deposit_module, get_ton_price_usd
 # Import multi-language support
-from languages import detect_lang, get_lang_string, SUPPORTED_LANGS
+from optimus.languages import detect_lang, get_lang_string, SUPPORTED_LANGS
 from optimus.i18n import t, translate_text
 
 # Pure helpers extracted to optimus/utils/* and re-imported (call sites unchanged).
