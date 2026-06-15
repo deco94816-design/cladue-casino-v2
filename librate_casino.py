@@ -23,13 +23,13 @@ import asyncio
 import sqlite3
 import io
 
-from storage import db
+from core.storage import db
 from race import init_race, record_wager, race_command, schedule_race_reset
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 # Import SQLite storage layer
-from storage import db
+from core.storage import db
 from auto_deposit import setup_deposit_module, get_ton_price_usd
 # Import multi-language support
 from languages import detect_lang, get_lang_string, SUPPORTED_LANGS

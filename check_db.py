@@ -1,4 +1,4 @@
-from storage import db
+from core.storage import db
 
 def check():
     deposits = db.get_pending_deposits()

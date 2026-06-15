@@ -1,6 +1,6 @@
 import asyncio
 from auto_deposit import get_ton_price_usd, process_deposit
-from storage import db
+from core.storage import db
 
 class MockBot:
     async def send_message(self, chat_id, text, parse_mode):

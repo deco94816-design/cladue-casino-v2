@@ -7,7 +7,7 @@ from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 
 import librate_casino as lc  # shared bot runtime (one module instance via `python -m optimus`)
-from storage import db
+from core.storage import db
 
 def build_challenge_message(game_type: str, bet: float, mode: str, target: int, creator_id: int):
     config = lc.GAME_CONFIG[game_type]

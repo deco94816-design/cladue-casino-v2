@@ -35,7 +35,7 @@ from telegram.ext import (
 
 # ── local (already in optimus-) ───────────────────────────────────────────────
 from oxapay import OxaPay      # existing oxapay.py
-from storage import db          # existing Database instance
+from core.storage import db          # existing Database instance
 
 
 # ═════════════════════════════════════════════════════════════════════════════

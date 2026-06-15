@@ -5,7 +5,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 
-from storage import db
+from core.storage import db
 import librate_casino as lc  # shared bot runtime (one module instance via `python -m optimus`)
 
 # Claw Machine Game Configuration

@@ -16,7 +16,7 @@ import time
 import random
 import aiohttp
 from datetime import datetime, timedelta, timezone
-from storage import db
+from core.storage import db
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 

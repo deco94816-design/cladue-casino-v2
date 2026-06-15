@@ -1,5 +1,5 @@
 import asyncio, aiohttp
-from storage import db
+from core.storage import db
 async def test_cg():
     url = "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd"
     async with aiohttp.ClientSession() as session:
