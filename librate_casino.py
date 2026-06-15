@@ -30,7 +30,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 # Import SQLite storage layer
 from core.storage import db
-from auto_deposit import setup_deposit_module, get_ton_price_usd
+from services.auto_deposit import setup_deposit_module, get_ton_price_usd
 # Import multi-language support
 from optimus.languages import detect_lang, get_lang_string, SUPPORTED_LANGS
 from optimus.i18n import t, translate_text
@@ -54,7 +54,7 @@ from optimus.utils.formatting import (
 # OxaPay crypto payment integration
 
 # Multi-bot network management
-from bot_network import (
+from services.bot_network import (
     network_db, validate_bot_token, ping_bot, detect_db_path_for_token,
     sync_settings_to_bot, crossban_user_on_bot, get_bot_stats,
     get_all_user_ids_from_bot

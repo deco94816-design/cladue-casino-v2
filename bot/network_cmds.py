@@ -10,7 +10,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 
-from bot_network import (
+from services.bot_network import (
     network_db, validate_bot_token, ping_bot, detect_db_path_for_token,
     sync_settings_to_bot, crossban_user_on_bot, get_bot_stats, get_all_user_ids_from_bot,
 )

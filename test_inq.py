@@ -1,7 +1,7 @@
 import asyncio, os
 from dotenv import load_dotenv
 load_dotenv()
-from oxapay import OxaPay
+from services.oxapay import OxaPay
 
 async def main():
     ox = OxaPay(os.getenv('OXAPAY_KEY'))

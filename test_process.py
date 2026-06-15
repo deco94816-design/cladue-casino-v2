@@ -1,5 +1,5 @@
 import asyncio
-from auto_deposit import get_ton_price_usd, process_deposit
+from services.auto_deposit import get_ton_price_usd, process_deposit
 from core.storage import db
 
 class MockBot:

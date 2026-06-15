@@ -6,7 +6,7 @@ Drop this one file into your optimus- directory.
 Then make TWO small changes to "casino v5 (1).py":
 
     # 1. Add near the top (with the other imports):
-    from auto_deposit import setup_deposit_module
+    from services.auto_deposit import setup_deposit_module
 
     # 2. Add just before application.run_polling():
     setup_deposit_module(application)
@@ -34,7 +34,7 @@ from telegram.ext import (
 )
 
 # ── local (already in optimus-) ───────────────────────────────────────────────
-from oxapay import OxaPay      # existing oxapay.py
+from services.oxapay import OxaPay      # existing oxapay.py
 from core.storage import db          # existing Database instance
 
 
@@ -367,7 +367,7 @@ def setup_deposit_module(application: Application) -> None:
               run_polling() starts, via a run_once job).
 
     Usage:
-        from auto_deposit import setup_deposit_module
+        from services.auto_deposit import setup_deposit_module
         ...
         setup_deposit_module(application)
         application.run_polling()
