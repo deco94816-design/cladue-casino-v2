@@ -1064,36 +1064,14 @@ def handle_errors(func):
 
 # ==================== BONUS COMMAND ====================
 
-def get_next_saturday():
-    """Get the next Saturday at 00:00:00 (if today is Saturday, return next Saturday)"""
-    now = datetime.now()
-    # Saturday is weekday 5 (Monday=0, Sunday=6)
-    days_until_saturday = (5 - now.weekday()) % 7
-    
-    # If today is Saturday, return next Saturday (7 days)
-    if days_until_saturday == 0:
-        days_until_saturday = 7
-    
-    next_saturday = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    next_saturday += timedelta(days=days_until_saturday)
-    return next_saturday
-
-
-def is_saturday():
-    """Check if today is Saturday"""
-    return datetime.now().weekday() == 5
 
 
 
 
-def calculate_estimated_weekly_bonus(user_id):
-    """Return a random weekly bonus amount to display (30-50 stars)."""
-    return random.randint(BONUS_MIN, BONUS_MAX)
 
 
-def get_weekly_bonus_amount():
-    """Return a random weekly bonus amount within range."""
-    return random.randint(BONUS_MIN, BONUS_MAX)
+
+
 
 
 
@@ -2229,6 +2207,7 @@ from bot.network_cmds import (addbot_command, removebot_command, syncbot_command
 from bot.admin_economy import (addadmin_command, addbal_command, removebal_command, setbal_command, resetbal_command, transferbal_command, topbal_command, totalbal_command, freeze_command, unfreeze_command, removeadmin_command, listadmins_command, ban_command, unban_command)
 from bot.user_stats import (get_user_level, get_level_progress, format_level_display, levels_command, profile_command, send_or_edit_history, history_command, format_matches_page, matches_command, leaderboard_command)
 from services.referral import generate_referral_code, get_or_create_referral_code, get_referral_rate, process_referral_earning
+from bot.weekly import get_next_saturday, is_saturday, calculate_estimated_weekly_bonus, get_weekly_bonus_amount
 from bot.admin_events import (rainevent_command, jackpot_command, doubledeposit_command, tripledeposit_command, goldenhour_command, stopgoldenhour_command, cashbackevent_command, stopcashback_command, eventstatus_command, stream_command, streamoff_command)
 from bot.admin_misc import bankroll_command, perform_broadcast, broadcast_command
 from bot.info_cmds import com_command, cmd_command, support_command
