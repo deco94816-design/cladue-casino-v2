@@ -67,3 +67,10 @@ Real fix (out of scope: would change behaviour) = implement/define `withdraw_com
 
 Also removed a dead `start` import from `bot/user_stats.py` (it imported the
 command but only ever used a local `start` pagination var — never called it).
+
+## Duplicate mines defs — RESOLVED (behavior-preserving)
+`create_mines_grid_keyboard`, `format_mines_game_message`, `mines_command` were
+each defined twice (the second silently won). Verified the two copies of each
+were **byte-identical**, so the first copy of each was removed — the surviving
+(second) definition is the exact same function object that already won, so
+behaviour is unchanged. The file now defines each once.
