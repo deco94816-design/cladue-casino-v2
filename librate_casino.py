@@ -779,83 +779,12 @@ def get_or_create_profile(user_id, username=None):
 
 # ==================== REFERRAL SYSTEM ====================
 
-def generate_referral_code():
-    """Generate a unique 8-character referral code"""
-    import secrets
-    max_attempts = 100
-    attempts = 0
-    while attempts < max_attempts:
-        code = secrets.token_hex(4)[:8]  # 8 characters from hex
-        if code not in referral_code_to_user:
-            return code
-        attempts += 1
-    # Fallback: use timestamp-based code if all attempts fail
-    import time
-    code = hex(int(time.time() * 1000000))[-8:].ljust(8, '0')
-    return code
 
 
-def get_or_create_referral_code(user_id):
-    """Get or create a referral code for a user"""
-    code = db.get_referral_code(user_id)
-    if not code:
-        code = generate_referral_code()
-        db.set_referral_code(user_id, code)
-        # Keep in memory for compatibility
-        user_referral_codes[user_id] = code
-        referral_code_to_user[code] = user_id
-    return code
 
 
-def get_referral_rate(user_id):
-    """Get referral commission rate based on user's level"""
-    try:
-        profile = get_or_create_profile(user_id)
-        total_bets = profile.get('total_bets', 0.0)
-        total_bets_usd = total_bets * STARS_TO_USD
-        level = get_user_level(total_bets_usd)
-        
-        # Rate tiers based on level
-        if level <= 8:  # Steel to Bronze IV
-            return 10.0
-        elif level <= 12:  # Silver I to Silver IV
-            return 12.0
-        elif level <= 20:  # Gold I to Platinum IV
-            return 15.0
-        else:  # Diamond I to Diamond V
-            return 20.0
-    except Exception:
-        return 10.0  # Default rate
 
 
-def process_referral_earning(referred_user_id, loss_amount):
-    """Process referral earnings when a referred user loses"""
-    referrer_id = db.get_referrer(referred_user_id)
-    if not referrer_id:
-        # Check memory cache for compatibility
-        referrer_id = user_referrers.get(referred_user_id)
-        if referrer_id:
-            db.set_referrer(referred_user_id, referrer_id)
-        else:
-            return
-    
-    rate = get_referral_rate(referrer_id)
-    earnings = (loss_amount * rate) / 100
-    
-    # Get current stats
-    stats = db.get_referral_stats(referrer_id)
-    new_lifetime = stats['lifetime_earnings'] + earnings
-    new_balance = stats['withdrawable_balance'] + earnings
-    
-    # Update in database
-    db.update_referral_stats(referrer_id, new_lifetime, new_balance)
-    
-    # Keep in memory for compatibility
-    user_referral_earnings[referrer_id] = new_lifetime
-    user_referral_balance[referrer_id] = new_balance
-    
-    logger.info(f"Referral earning: User {referred_user_id} lost {loss_amount} stars, "
-                f"Referrer {referrer_id} earned {earnings} stars ({rate}%)")
 
 
 # Legacy rank functions (kept for backward compatibility, not used in new level system)
@@ -2449,6 +2378,7 @@ from bot.templates import init_templates_db, save_template, get_template, replac
 from bot.network_cmds import (addbot_command, removebot_command, syncbot_command, syncall_command, crossban_command, sharedblacklist_command, botnetwork_command, centralstats_command, broadcastall_command, check_sync_reload)
 from bot.admin_economy import (addadmin_command, addbal_command, removebal_command, setbal_command, resetbal_command, transferbal_command, topbal_command, totalbal_command, freeze_command, unfreeze_command, removeadmin_command, listadmins_command, ban_command, unban_command)
 from bot.user_stats import (get_user_level, get_level_progress, format_level_display, levels_command, profile_command, send_or_edit_history, history_command, format_matches_page, matches_command, leaderboard_command)
+from services.referral import generate_referral_code, get_or_create_referral_code, get_referral_rate, process_referral_earning
 from bot.admin_events import (rainevent_command, jackpot_command, doubledeposit_command, tripledeposit_command, goldenhour_command, stopgoldenhour_command, cashbackevent_command, stopcashback_command, eventstatus_command, stream_command, streamoff_command)
 from bot.admin_misc import bankroll_command, perform_broadcast, broadcast_command
 from bot.info_cmds import com_command, cmd_command, support_command
