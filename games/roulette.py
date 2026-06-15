@@ -16,7 +16,9 @@ except:
 
 import librate_casino as lc  # shared bot runtime (one module instance via `python -m optimus`)
 
-ROULETTE_STICKERS_FILE = "roulette_stickers.json"
+ROULETTE_STICKERS_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "roulette_stickers.json"
+)
 
 ROULETTE_DESCRIPTION = (
     "<blockquote expandable>"

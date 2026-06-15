@@ -8,6 +8,12 @@ the live STARS_TO_USD / MIN_WITHDRAWAL admins change) stays in librate_casino.
 Re-imported there so every existing call site is unchanged.
 """
 
+import os
+
+# Project root = parent of this optimus/ package, so data paths resolve
+# regardless of the current working directory.
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 BOT_DB = "bot_data.db"  # SQLite database (fresh start)
 
 DATA_FILE = "bot_data.json"  # JSON data file
@@ -185,7 +191,7 @@ MATCH_GAME_DISPLAY = {
     'blackjack': {'emoji': '🎴', 'name': 'Blackjack'},
 }
 
-COINFLIP_STICKERS_FILE = "coinflip_stickers.json"
+COINFLIP_STICKERS_FILE = os.path.join(_ROOT, "data", "coinflip_stickers.json")
 
 CF_MULTIPLIER = 1.92
 
