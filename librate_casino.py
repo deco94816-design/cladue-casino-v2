@@ -883,7 +883,7 @@ def replace_bot_name_in_text(text, old_name, new_name):
 
 # ── Hardcoded Leaderboard Data ──────────────────────────────────────────
 
-_LB_DIR = os.path.dirname(os.path.abspath(__file__))
+_LB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 LEADERBOARD_IMAGES = {
     "wins": os.path.join(_LB_DIR, "lb_wins.jpg"),
     "money": os.path.join(_LB_DIR, "lb_money.png"),
