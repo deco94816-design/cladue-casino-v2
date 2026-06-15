@@ -13,7 +13,7 @@ COMMANDS:
   /racereset                      — End current race now, start fresh
 
 INTEGRATION (in librate_casino.py):
-  from race_admin import register_race_admin_handlers
+  from games.race_admin import register_race_admin_handlers
   register_race_admin_handlers(app)
 """
 
@@ -24,7 +24,7 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 
-from race import (
+from games.race import (
     _get_or_create_active_race,
     _seed_top_users,
     _seed_middle_participants,
@@ -377,7 +377,7 @@ async def cmd_race_reset(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 def register_race_admin_handlers(app) -> None:
     """
     Call once after building PTB Application.
-    from race_admin import register_race_admin_handlers
+    from games.race_admin import register_race_admin_handlers
     register_race_admin_handlers(app)
     """
     app.add_handler(CommandHandler("raceprize", cmd_race_prize))

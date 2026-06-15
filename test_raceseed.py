@@ -1,6 +1,6 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
-from race_admin import cmd_race_seed
+from games.race_admin import cmd_race_seed
 
 async def main():
     update = MagicMock()
