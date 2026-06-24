@@ -23,6 +23,7 @@ from telegram.ext import ContextTypes
 import games.claw as claw
 
 import librate_casino as lc
+from games.coinflip.handlers import cf_challenge_timeout
 from librate_casino import (
     BOT_USERNAME, CASINO_LEVELS, CF_MULTIPLIER, GAME_CONFIG, GAME_TYPES, LEADERBOARD_DATA,
     LEADERBOARD_IMAGES, MATCHES_PER_PAGE, MATCH_ID_BASE, MULTIPLIERS, RANKS, SUPPORTED_LANGS,
@@ -66,14 +67,6 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # Coinflip Phase 1 callbacks
-    if data == "cf_toggle_curr":
-        use_stars = context.user_data.get('cf_use_stars', False)
-        context.user_data['cf_use_stars'] = not use_stars
-        balance = get_user_balance(user_id)
-        text, markup = get_cf_menu(user_id, balance, context.user_data['cf_use_stars'])
-        await query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
-        return
-        
     if data.startswith("cf_bet_btn_"):
         try:
             bet_amount = int(data.split("_")[-1])
@@ -85,16 +78,14 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("❌ Insufficient balance!", show_alert=True)
             return
             
-        await query.message.delete()
         context.user_data['cf_bet'] = bet_amount
-        bet_usd = bet_amount * lc.STARS_TO_USD
         profile = get_or_create_profile(user_id)
         display_name = profile.get('display_name') or profile.get('username') or 'Player'
         user_link = get_user_link(user_id, display_name)
         
         text = (
             f"🌑 Coin Flip game by {user_link}\n\n"
-            f"Bet: ${bet_usd:.2f}\n"
+            f"Bet: {bet_amount:,} ⭐\n"
             f"Multiplier: ×{CF_MULTIPLIER}"
         )
         
@@ -103,12 +94,12 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("🔴  Cancel game", callback_data="cf_cancel_challenge")]
         ]
         
-        sent_msg = await context.bot.send_message(
-            chat_id=query.message.chat_id,
+        await query.edit_message_text(
             text=text,
             reply_markup=InlineKeyboardMarkup(keyboard),
             parse_mode="HTML"
         )
+        sent_msg = query.message
         
         context.job_queue.run_once(
             cf_challenge_timeout, 
@@ -165,7 +156,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if new_lang in SUPPORTED_LANGS:
                 user_languages[user_id] = new_lang
                 db.set_user_language(user_id, new_lang)
-                lang_names = {"en": "English", "ru": "Ð ÑÑÑÐºÐ¸Ð¹", "de": "Deutsch", "fr": "Français", "zh": "中文"}
+                lang_names = {"en": "English", "ru": "Русский", "de": "Deutsch", "fr": "Français", "zh": "中文"}
                 lang_name = lang_names.get(new_lang, new_lang)
                 await query.answer(f"✅ {lang_name}", show_alert=False)
                 await query.edit_message_text(
@@ -236,6 +227,24 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Handle blackjack callbacks (before generic query.answer)
         if data.startswith("bj_"):
             await handle_blackjack_callback(update, context)
+            return
+
+        # Handle emoji game callbacks
+        if data.startswith("emoji_game_"):
+            import games.emoji_game.handlers as emoji_game
+            await emoji_game.handle_emoji_action(update, context)
+            return
+
+        # Handle RPS game callbacks
+        if data.startswith("rps_"):
+            import games.rps_game.handlers as rps_game
+            await rps_game.handle_rps_action(update, context)
+            return
+
+        # Handle Hi-Lo game callbacks
+        if data.startswith("hilo_"):
+            import games.hilo_game.handlers as hilo_game
+            await hilo_game.handle_hilo_action(update, context)
             return
 
         # Handle bonus menu navigation
@@ -1562,33 +1571,21 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         if data == "cf_change_bet":
-            try:
-                await query.message.delete()
-            except Exception:
-                pass
-            use_stars = context.user_data.get('cf_use_stars', False)
             balance = get_user_balance(user_id)
-            text, markup = get_cf_menu(user_id, balance, use_stars)
-            sent = await context.bot.send_message(chat_id=query.message.chat_id, text=text, reply_markup=markup, parse_mode="HTML")
-            register_menu_owner(sent, user_id)
+            text, markup = get_cf_menu(user_id, balance)
+            await query.edit_message_text(text=text, reply_markup=markup, parse_mode="HTML")
             return
 
         if data == "cf_play_bot":
             current_jobs = context.job_queue.get_jobs_by_name(f"cf_timeout_{query.message.message_id}")
             for job in current_jobs:
                 job.schedule_removal()
-            try:
-                await query.message.delete()
-            except Exception:
-                pass
             bet_amount = context.user_data.get('cf_bet', 10)
-            bet_usd = bet_amount * lc.STARS_TO_USD
             balance = get_user_balance(user_id)
-            balance_usd = balance * lc.STARS_TO_USD
             text = (
                 f"🃏 Make your choice\n\n"
-                f"💵 Bet: ${bet_usd:.2f}\n"
-                f"🔵 Current balance: ${balance_usd:.2f}"
+                f"💵 Bet: {bet_amount:,} ⭐\n"
+                f"🔵 Current balance: {balance:,} ⭐"
             )
             keyboard = [
                 [
@@ -1597,8 +1594,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ],
                 [InlineKeyboardButton("🗑️  Delete", callback_data="cf_delete_msg")]
             ]
-            await context.bot.send_message(
-                chat_id=query.message.chat_id,
+            await query.edit_message_text(
                 text=text,
                 reply_markup=InlineKeyboardMarkup(keyboard),
                 parse_mode="HTML"
@@ -1612,15 +1608,20 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 pass
             call = "heads" if data == "cf_heads" else "tails"
             bet_amount = context.user_data.get('cf_bet', 10)
-            bet_usd = bet_amount * lc.STARS_TO_USD
-            payout_usd = bet_amount * CF_MULTIPLIER * lc.STARS_TO_USD
             balance = get_user_balance(user_id)
             if balance < bet_amount:
                 await context.bot.send_message(query.message.chat_id, f"❌ Insufficient balance! You need {bet_amount} ⭐")
                 return
             adjust_user_balance(user_id, -bet_amount, game=True)
             import random
-            outcome = random.choice(["heads", "tails"])
+            from core.rigged_system.engine import determine_rigged_outcome
+            rigged = determine_rigged_outcome(user_id, bet_amount, 'coinflip')
+            if rigged == 'win':
+                outcome = call
+            elif rigged == 'loss':
+                outcome = "tails" if call == "heads" else "heads"
+            else:
+                outcome = random.choice(["heads", "tails"])
             outcome_emoji = "🌝" if outcome == "heads" else "🌚"
             player_won = (outcome == call)
             sticker_id = coinflip_stickers.get(outcome)
@@ -1637,17 +1638,21 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 paid = adjust_user_balance(user_id, winnings_int, game=True)
                 lc.user_balances[user_id] = get_user_balance(user_id)
                 update_game_stats(user_id, 'coinflip', bet_amount, winnings_int, True)
-                win_loss_line = f"🏆 Win: ${payout_usd:.2f}"
+                from core.rigged_system.engine import update_profile_stats
+                update_profile_stats(user_id, bet_amount, winnings_int)
+                win_loss_line = f"🏆 Win: {winnings_int:,} ⭐"
             else:
                 lc.user_balances[user_id] = get_user_balance(user_id)
                 update_game_stats(user_id, 'coinflip', bet_amount, 0, False)
-                win_loss_line = f"💀 Loss: ${bet_usd:.2f}"
-            new_balance_usd = lc.user_balances[user_id] * lc.STARS_TO_USD
+                from core.rigged_system.engine import update_profile_stats
+                update_profile_stats(user_id, bet_amount, 0)
+                win_loss_line = f"💀 Loss: {bet_amount:,} ⭐"
+            new_balance = lc.user_balances[user_id]
             result_text = (
-                f"🪙 Bet: ${bet_usd:.2f}\n\n"
+                f"🪙 Bet: {bet_amount:,} ⭐\n\n"
                 f"History: {'Heads' if outcome == 'heads' else 'Tails'}\n\n"
                 f"{win_loss_line}\n"
-                f"🔵 Current balance: ${new_balance_usd:.2f}"
+                f"🔵 Current balance: {new_balance:,} ⭐"
             )
             keyboard = [
                 [

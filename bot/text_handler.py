@@ -271,32 +271,28 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                     f"━━━━━━━━━━━━━━━━━━━━"
                 )
                 return
-            
-            grid_size = context.user_data.get('mines_grid_size')
-            num_mines = context.user_data.get('mines_num_mines')
-            
-            if not grid_size or not num_mines:
-                await update.message.reply_html(translate_text("❌ Error: Game settings not found. Please start again with /mines", user_id=user_id))
-                context.user_data['waiting_for_mines_bet'] = False
-                return
-            
-            # Deduct bet
-            if not is_admin(user_id):
-                adjust_user_balance(user_id, -bet_amount, game=True)
-                lc.user_balances[user_id] = get_user_balance(user_id)  # Sync memory cache
-
-            # Create game
-            game = MinesGame(user_id, grid_size, num_mines, bet_amount)
-            mines_games[user_id] = game
-            
+            context.user_data['mines_bet_amount'] = bet_amount
             context.user_data['waiting_for_mines_bet'] = False
-            context.user_data['mines_grid_size'] = None
-            context.user_data['mines_num_mines'] = None
+
+            # Show Mine Selection Screen (3 to 24 mines for a 5x5 grid)
+            mines_options = list(range(3, 25))
+            keyboard = []
+            row = []
+            for mines in mines_options:
+                row.append(InlineKeyboardButton(f"{mines} 💣", callback_data=f"mines_mines_{mines}"))
+                if len(row) == 4:
+                    keyboard.append(row)
+                    row = []
+            if row:
+                keyboard.append(row)
             
-            # Show game
-            message = format_mines_game_message(game)
-            keyboard = create_mines_grid_keyboard(game)
-            await update.message.reply_html(message, reply_markup=keyboard)
+            keyboard.append([InlineKeyboardButton("🗑️ Delete", callback_data="mines_delete")])
+
+            reply_markup = InlineKeyboardMarkup(keyboard)
+            await update.message.reply_html(
+                f"💣 <b>Select the number of mines</b>",
+                reply_markup=reply_markup
+            )
             
         except ValueError:
             await update.message.reply_html(translate_text("❌ Please enter a valid number.", user_id=user_id))

@@ -472,14 +472,26 @@ async def raul_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # Deduct bet
             lc.adjust_user_balance(user_id, -bet, game=True)
             
-            # Roll
-            roll_str = random.choice(OUTCOMES)
+            # Roll via Risk Engine
+            from core.rigged_system.engine import determine_rigged_outcome
+            rigged = determine_rigged_outcome(user_id, bet, 'roulette')
+            if rigged == 'win':
+                winning_outcomes = [o for o in OUTCOMES if is_winner(o, selection)]
+                roll_str = random.choice(winning_outcomes) if winning_outcomes else random.choice(OUTCOMES)
+            elif rigged == 'loss':
+                losing_outcomes = [o for o in OUTCOMES if not is_winner(o, selection)]
+                roll_str = random.choice(losing_outcomes) if losing_outcomes else random.choice(OUTCOMES)
+            else:
+                roll_str = random.choice(OUTCOMES)
             sticker_id = roulette_stickers.get(roll_str)
             
             won = is_winner(roll_str, selection)
             multiplier = get_multiplier(selection)
             
             winnings = bet * multiplier if won else 0
+            
+            from core.rigged_system.engine import update_profile_stats
+            update_profile_stats(user_id, bet, winnings)
             
             # Credit winnings
             if winnings > 0:

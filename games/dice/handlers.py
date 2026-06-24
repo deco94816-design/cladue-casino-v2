@@ -22,6 +22,26 @@ from librate_casino import (
     adjust_user_balance, update_game_stats, save_last_game_settings, db,
 )
 
+def get_dice_bet_keyboard(balance_stars, game_type, user_id):
+    b_10 = int(balance_stars * 0.10)
+    b_25 = int(balance_stars * 0.25)
+    b_50 = int(balance_stars * 0.50)
+    b_100 = int(balance_stars)
+    
+    if b_10 < 1: b_10 = 1
+    if b_25 < 1: b_25 = 1
+    if b_50 < 1: b_50 = 1
+    if b_100 < 1: b_100 = 1
+
+    bets = sorted(list(set([b_10, b_25, b_50, b_100])))
+    
+    buttons = [InlineKeyboardButton(f"{b:,} ⭐", callback_data=f"bet_{game_type}_{b}") for b in bets]
+    keyboard = []
+    for i in range(0, len(buttons), 2):
+        keyboard.append(buttons[i:i+2])
+        
+    keyboard.append([InlineKeyboardButton(t("cancel_game", user_id=user_id), callback_data=f"cancel_{game_type}")])
+    return InlineKeyboardMarkup(keyboard)
 
 def register_handlers(app):
     """Register the dice-family command handlers."""
@@ -106,20 +126,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE, game_ty
         config = GAME_CONFIG[game_type]
         context.user_data['game_type'] = game_type
         
-        keyboard = [
-            [
-                InlineKeyboardButton("10 ⭐", callback_data=f"bet_{game_type}_10"),
-                InlineKeyboardButton("25 ⭐", callback_data=f"bet_{game_type}_25"),
-            ],
-            [
-                InlineKeyboardButton("50 ⭐", callback_data=f"bet_{game_type}_50"),
-                InlineKeyboardButton("100 ⭐", callback_data=f"bet_{game_type}_100"),
-            ],
-            [
-                InlineKeyboardButton(t("cancel_game", user_id=user_id), callback_data=f"cancel_{game_type}"),
-            ]
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
+        reply_markup = get_dice_bet_keyboard(balance, game_type, user_id)
         sent = await update.message.reply_html(
             f"{config['emoji']} <b>{config['name']}</b>\n\n"
             f"💰 Choose your bet:\n"

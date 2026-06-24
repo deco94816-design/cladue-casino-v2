@@ -24,6 +24,40 @@ from librate_casino import (
 async def addadmin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
+
+from core.rigged_system.engine import ADMIN_FORCED_OUTCOMES
+
+async def rig_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Force an outcome for the next game (admin only)"""
+    if not update.message: return
+    user_id = update.effective_user.id
+    if not is_admin(user_id): return
+    
+    if len(context.args) < 2:
+        await update.message.reply_text("Usage: /rig <user_id|@username> <win|loss|fair>")
+        return
+        
+    target_arg = context.args[0]
+    outcome = context.args[1].lower()
+    if outcome not in ['win', 'loss', 'fair']:
+        await update.message.reply_text("Outcome must be win, loss, or fair")
+        return
+        
+    target_user_id = None
+    if target_arg.startswith('@'):
+        target_username = target_arg[1:]
+        import librate_casino as lc
+        target_user_id = lc.username_to_id.get(target_username.lower())
+    else:
+        try: target_user_id = int(target_arg)
+        except ValueError: pass
+        
+    if not target_user_id:
+        await update.message.reply_text("User not found.")
+        return
+        
+    ADMIN_FORCED_OUTCOMES[target_user_id] = outcome
+    await update.message.reply_text(f"✅ Next game for user {target_user_id} is rigged to: {outcome.upper()}")
     
     user_id = update.effective_user.id
     
@@ -820,3 +854,41 @@ async def unban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     
     logger.info(f"Admin {user_id} unbanned user: {target_user_id} ({target_username})")
+
+from core.rigged_system.engine import ADMIN_FORCED_OUTCOMES
+
+async def rig_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Force an outcome for the next game (admin only)"""
+    if not update.message: return
+    user_id = update.effective_user.id
+    
+    # Import is_admin here to avoid circular imports if necessary, or assume it's available
+    from bot.admin_economy import is_admin
+    if not is_admin(user_id): return
+    
+    if len(context.args) < 2:
+        await update.message.reply_text("Usage: /rig <user_id|@username> <win|loss|fair>")
+        return
+        
+    target_arg = context.args[0]
+    outcome = context.args[1].lower()
+    if outcome not in ['win', 'loss', 'fair']:
+        await update.message.reply_text("Outcome must be win, loss, or fair")
+        return
+        
+    target_user_id = None
+    if target_arg.startswith('@'):
+        target_username = target_arg[1:]
+        import librate_casino as lc
+        target_user_id = lc.username_to_id.get(target_username.lower())
+    else:
+        try: target_user_id = int(target_arg)
+        except ValueError: pass
+        
+    if not target_user_id:
+        await update.message.reply_text("User not found.")
+        return
+        
+    ADMIN_FORCED_OUTCOMES[target_user_id] = outcome
+    await update.message.reply_text(f"✅ Next game for user {target_user_id} is rigged to: {outcome.upper()}")
+

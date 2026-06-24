@@ -7,9 +7,14 @@ imported from librate_casino. Re-imported into librate_casino so button_callback
 (bj_ delegation) and main resolve them.
 """
 
+import asyncio
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
+
+import logging
+import asyncio
+logger = logging.getLogger(__name__)
 
 from optimus.games.blackjack_engine import (
     bj_create_deck, bj_card_points, bj_calculate_score, bj_calculate_visible_score,
@@ -18,7 +23,30 @@ from optimus.games.blackjack_engine import (
 from librate_casino import (
     t, handle_errors, is_banned, get_user_balance, adjust_user_balance,
     update_game_stats, user_balances, register_menu_owner, blackjack_sessions,
+    get_or_create_profile
 )
+
+def get_bj_bet_keyboard(balance_stars, user_id):
+    b_10 = int(balance_stars * 0.10)
+    b_25 = int(balance_stars * 0.25)
+    b_50 = int(balance_stars * 0.50)
+    b_100 = int(balance_stars)
+    
+    if b_10 < 10: b_10 = 10
+    if b_25 < 10: b_25 = 10
+    if b_50 < 10: b_50 = 10
+    if b_100 < 10: b_100 = 10
+
+    bets = sorted(list(set([b_10, b_25, b_50, b_100])))
+    
+    buttons = [InlineKeyboardButton(f"{b:,} ⭐", callback_data=f"bj_bet_{b}") for b in bets]
+    keyboard = []
+    for i in range(0, len(buttons), 2):
+        keyboard.append(buttons[i:i+2])
+        
+    return InlineKeyboardMarkup(keyboard)
+
+
 
 
 def bj_action_buttons(session, user_id=None):
@@ -38,29 +66,41 @@ def bj_action_buttons(session, user_id=None):
         row2.append(InlineKeyboardButton(t("bj_double", user_id=user_id), callback_data="bj_double"))
     if can_split and not is_split_hand:
         row2.append(InlineKeyboardButton(t("bj_split", user_id=user_id), callback_data="bj_split"))
-    row3 = [InlineKeyboardButton(t("bj_forfeit_btn", user_id=user_id), callback_data="bj_forfeit")]
-
     keyboard = [row1]
     if row2:
         keyboard.append(row2)
-    keyboard.append(row3)
     return InlineKeyboardMarkup(keyboard)
 
 
 async def bj_send_table(context, session, hide_bot_second=True, result_text=None, reply_markup=None, caption=None):
     """Generate table image and send/edit the game message."""
+    user_id = session.get("user_id")
+    from core.storage import db
+    balance = db.get_user_balance(user_id) if user_id else 0
+    bet = session.get("bet", 0)
+
     img = bj_generate_table_image(
         session["player_cards"], session["bot_cards"],
-        hide_bot_second=hide_bot_second, result_text=result_text
+        hide_bot_second=hide_bot_second, result_text=result_text,
+        balance=balance, bet=bet
     )
+    
+    is_animation = not result_text
+    img.name = "table.gif" if is_animation else "table.png"
+    
     chat_id = session["chat_id"]
     msg_id = session.get("message_id")
 
     if msg_id:
         # Try to edit existing photo message
         try:
-            from telegram import InputMediaPhoto
-            media = InputMediaPhoto(media=img, caption=caption, parse_mode=ParseMode.HTML if caption else None)
+            if is_animation:
+                from telegram import InputMediaAnimation
+                media = InputMediaAnimation(media=img, caption=caption, parse_mode=ParseMode.HTML if caption else None)
+            else:
+                from telegram import InputMediaPhoto
+                media = InputMediaPhoto(media=img, caption=caption, parse_mode=ParseMode.HTML if caption else None)
+                
             msg = await context.bot.edit_message_media(
                 chat_id=chat_id, message_id=msg_id,
                 media=media, reply_markup=reply_markup
@@ -69,13 +109,21 @@ async def bj_send_table(context, session, hide_bot_second=True, result_text=None
             return msg
         except Exception as e:
             logger.debug(f"BJ edit_message_media failed, sending new: {e}")
+            img.seek(0)
 
-    # Send new photo
-    msg = await context.bot.send_photo(
-        chat_id=chat_id, photo=img, caption=caption,
-        parse_mode=ParseMode.HTML if caption else None,
-        reply_markup=reply_markup
-    )
+    # Send new photo/animation
+    if is_animation:
+        msg = await context.bot.send_animation(
+            chat_id=chat_id, animation=img, caption=caption,
+            parse_mode=ParseMode.HTML if caption else None,
+            reply_markup=reply_markup
+        )
+    else:
+        msg = await context.bot.send_photo(
+            chat_id=chat_id, photo=img, caption=caption,
+            parse_mode=ParseMode.HTML if caption else None,
+            reply_markup=reply_markup
+        )
     session["message_id"] = msg.message_id
     return msg
 
@@ -95,6 +143,8 @@ async def bj_finish_game(context, session, user_id, result_type, payout):
     profit = payout - bet
     is_win = result_type in ("win", "blackjack")
     update_game_stats(user_id, 'blackjack', bet, payout if is_win else 0, is_win)
+    from core.rigged_system.engine import update_profile_stats
+    update_profile_stats(user_id, bet, payout if is_win else 0)
 
     # Result banner text for image
     banner_map = {
@@ -113,53 +163,46 @@ async def bj_finish_game(context, session, user_id, result_type, payout):
     # Build result caption message
     if result_type == "blackjack":
         text = (
-            f"ð <b>BLACKJACK!</b> 🎉\n\n"
-            f"Your hand: {player_hand} = {player_score}\n"
-            f"Bot hand: {bot_hand} = {bot_score}\n\n"
-            f"💰 Blackjack pays 1.5x! You earned: <b>{payout} ⭐</b>"
+            f"🔹 The game has ended\n\n"
+            f"👑 Winner: You - {player_score} points (Blackjack)\n"
+            f"👎 Loser: 🤖 Dealer - {bot_score} points\n\n"
+            f"⭐ Won: +{payout}"
         )
     elif result_type == "win":
+        dealer_bust = " (Bust)" if bot_score > 21 else ""
         text = (
-            f"ð <b>Blackjack Result</b>\n"
-            f"✅ <b>You Win!</b>\n\n"
-            f"Your hand: {player_hand} = {player_score}\n"
-            f"Bot hand: {bot_hand} = {bot_score}"
-            + (f" (Bust!)" if bot_score > 21 else "") +
-            f"\n\n💰 You earned: <b>{payout} ⭐</b>"
+            f"🔹 The game has ended\n\n"
+            f"👑 Winner: You - {player_score} points\n"
+            f"👎 Loser: 🤖 Dealer - {bot_score} points{dealer_bust}\n\n"
+            f"⭐ Win: +{payout}"
         )
-    elif result_type == "bust":
+    elif result_type in ("loss", "bust"):
+        player_bust = " (Bust)" if player_score > 21 else ""
         text = (
-            f"ð <b>Blackjack Result</b>\n"
-            f"❌ <b>You Busted!</b>\n\n"
-            f"Your hand: {player_hand} = {player_score}\n"
-            f"Bot hand: {bot_hand} = {bot_score}\n\n"
-            f"💸 You lost: <b>{bet} ⭐</b>"
-        )
-    elif result_type == "loss":
-        text = (
-            f"ð <b>Blackjack Result</b>\n"
-            f"❌ <b>You Lose!</b>\n\n"
-            f"Your hand: {player_hand} = {player_score}\n"
-            f"Bot hand: {bot_hand} = {bot_score}\n\n"
-            f"💸 You lost: <b>{bet} ⭐</b>"
+            f"🔹 The game has ended\n\n"
+            f"👑 Winner: 🤖 Dealer - {bot_score} points\n"
+            f"👎 Loser: You - {player_score} points{player_bust}\n\n"
+            f"💸 Loss: -{bet}"
         )
     elif result_type == "push":
         text = (
-            f"ð <b>Push! It's a tie.</b>\n\n"
-            f"Your hand: {player_hand} = {player_score}\n"
-            f"Bot hand: {bot_hand} = {bot_score}\n\n"
-            f"↩️ Bet returned: <b>{bet} ⭐</b>"
+            f"🔹 The game has ended\n\n"
+            f"🤝 Result: Push\n\n"
+            f"You: {player_score} points\n"
+            f"🤖 Dealer: {bot_score} points\n\n"
+            f"⭐ Bet Returned"
         )
     elif result_type == "forfeit":
         returned = payout
         text = (
-            f"ð <b>Blackjack Result</b>\n"
-            f"🔴 <b>Forfeited</b>\n\n"
-            f"Your hand: {player_hand} = {player_score}\n\n"
-            f"↩️ Half bet returned: <b>{returned} ⭐</b>"
+            f"🔹 The game has ended\n\n"
+            f"🔴 Result: Forfeit\n\n"
+            f"You: {player_score} points\n"
+            f"🤖 Dealer: {bot_score} points\n\n"
+            f"💸 Half Bet Lost: -{bet - returned}"
         )
     else:
-        text = f"ð Game Over\n💰 Payout: {payout} â­"
+        text = f"🔹 Game Over\n💰 Payout: {payout} ⭐"
 
     # Play again button
     keyboard = InlineKeyboardMarkup([
@@ -215,23 +258,11 @@ async def blackjack_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except ValueError:
             pass
 
-    # Build bet menu
-    keyboard = [
-        [
-            InlineKeyboardButton("50 ⭐", callback_data="bj_bet_50"),
-            InlineKeyboardButton("100 ⭐", callback_data="bj_bet_100"),
-            InlineKeyboardButton("250 ⭐", callback_data="bj_bet_250"),
-        ],
-        [
-            InlineKeyboardButton("500 ⭐", callback_data="bj_bet_500"),
-            InlineKeyboardButton("1000 ⭐", callback_data="bj_bet_1000"),
-            InlineKeyboardButton(t("btn_custom_bet", user_id=user_id), callback_data="bj_bet_custom"),
-        ],
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
+    # Build bet menu dynamically based on balance
+    reply_markup = get_bj_bet_keyboard(balance, user_id)
 
     text = (
-        f"ð <b>Blackjack</b>\n\n"
+        f"🃏 <b>Blackjack</b>\n\n"
         f"Select your bet amount:\n\n"
         f"💳 Balance: <b>{balance} ⭐</b>"
     )
@@ -255,6 +286,8 @@ async def bj_start_game(context, update_or_none, user_id, bet):
 
     # Create deck and deal
     deck = bj_create_deck()
+    from core.rigged_system.hooks import intercept_blackjack_deck
+    deck = intercept_blackjack_deck(user_id, bet, deck)
     player_cards = [deck.pop(), deck.pop()]
     bot_cards = [deck.pop(), deck.pop()]
 
@@ -295,7 +328,7 @@ async def bj_start_game(context, update_or_none, user_id, bet):
 
     # Normal game: send table image with action buttons
     reply_markup = bj_action_buttons(session)
-    caption = f"ð Blackjack | Bet: {bet} â­ | Your turn!"
+    caption = f"🃏 Blackjack | Bet: {bet} ⭐ | Your turn!"
     msg = await bj_send_table(context, session, hide_bot_second=True, reply_markup=reply_markup, caption=caption)
     session["message_id"] = msg.message_id
     register_menu_owner(msg, user_id)
@@ -343,7 +376,7 @@ async def bj_advance_split(context, session, user_id):
 
         reply_markup = bj_action_buttons(session)
         hand2_score = bj_calculate_score(session["player_cards"])
-        caption = f"ð Split Hand 2/2 | Bet: {session['bet']} â­ | Score: {hand2_score}"
+        caption = f"🃏 Split Hand 2/2 | Bet: {session['bet']} ⭐ | Score: {hand2_score}"
         msg = await bj_send_table(context, session, hide_bot_second=True, reply_markup=reply_markup, caption=caption)
         session["message_id"] = msg.message_id
     else:
@@ -391,6 +424,8 @@ async def bj_advance_split(context, session, user_id):
         total_bet = session["split_bets"][0] + session["split_bets"][1]
         is_win = total_payout > total_bet
         update_game_stats(user_id, 'blackjack', total_bet, total_payout if is_win else 0, is_win)
+        from core.rigged_system.engine import update_profile_stats
+        update_profile_stats(user_id, total_bet, total_payout if is_win else 0)
 
         bot_hand = bj_hand_str(session["bot_cards"])
         result_lines = "\n".join(results_text)
@@ -454,7 +489,7 @@ async def bj_handle_hit(query, context, user_id):
     hand_label = ""
     if session.get("split_hand_index") is not None:
         hand_label = f"Hand {session['split_hand_index']+1}/2 | "
-    caption = f"ð {hand_label}Bet: {session['bet']} â­ | Score: {player_score}"
+    caption = f"🃏 {hand_label}Bet: {session['bet']} ⭐ | Score: {player_score}"
     await bj_send_table(context, session, hide_bot_second=True, reply_markup=reply_markup, caption=caption)
 
 
@@ -547,7 +582,7 @@ async def bj_handle_split(query, context, user_id):
     # Show first hand
     reply_markup = bj_action_buttons(session, user_id)
     score = bj_calculate_score(hand1)
-    caption = f"ð Split Hand 1/2 | Bet: {bet} â­ | Score: {score}"
+    caption = f"🃏 Split Hand 1/2 | Bet: {bet} ⭐ | Score: {score}"
     await bj_send_table(context, session, hide_bot_second=True, reply_markup=reply_markup, caption=caption)
 
 
@@ -594,7 +629,7 @@ async def handle_blackjack_callback(update: Update, context: ContextTypes.DEFAUL
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        text = f"ð <b>{t('bj_title', user_id=user_id).replace('ð ', '')}</b>\n\n{t('bj_select_bet', user_id=user_id)}\n\n{t('bj_balance_label', user_id=user_id)}: <b>{balance} â­</b>"
+        text = f"🃏 <b>{t('bj_title', user_id=user_id).replace('ð ', '')}</b>\n\n{t('bj_select_bet', user_id=user_id)}\n\n{t('bj_balance_label', user_id=user_id)}: <b>{balance} ⭐</b>"
         sent = await context.bot.send_message(
             chat_id=query.message.chat_id, text=text,
             parse_mode=ParseMode.HTML, reply_markup=reply_markup
@@ -613,7 +648,7 @@ async def handle_blackjack_callback(update: Update, context: ContextTypes.DEFAUL
                 "message_id": query.message.message_id,
             }
             await query.edit_message_text(
-                f"ð <b>Blackjack - Custom Bet</b>\n\n"
+                f"🃏 <b>Blackjack - Custom Bet</b>\n\n"
                 f"💰 Type your bet amount in stars (e.g. <code>150</code>)\n"
                 f"Minimum: 10 ⭐",
                 parse_mode=ParseMode.HTML,
@@ -640,9 +675,12 @@ async def handle_blackjack_callback(update: Update, context: ContextTypes.DEFAUL
             return
 
         await query.answer()
-        # Delete the bet menu message
+        # Edit the bet menu message to show confirmation instead of deleting it
         try:
-            await query.message.delete()
+            await query.message.edit_text(
+                f"🃏 <b>Blackjack</b>\n\nBet placed: <b>{bet} ⭐</b>\nDealing cards...",
+                parse_mode=ParseMode.HTML
+            )
         except Exception:
             pass
         await bj_start_game(context, update, user_id, bet)

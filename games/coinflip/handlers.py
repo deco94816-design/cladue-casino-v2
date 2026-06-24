@@ -15,6 +15,7 @@ from librate_casino import (
     t, handle_errors, is_banned, is_admin, get_user_balance,
     get_or_create_profile, get_user_link, game_sessions,
     coinflip_sessions, cflip_setup, coinflip_stickers, CF_MULTIPLIER,
+    register_menu_owner
 )
 from games.coinflip.stickers import load_coinflip_stickers, save_coinflip_stickers
 
@@ -50,7 +51,7 @@ async def handle_cflip_sticker(update: Update, context: ContextTypes.DEFAULT_TYP
         del cflip_setup[user_id]
         await update.message.reply_html(t("cf_setup_complete", user_id=user_id))
 
-def get_cf_menu(user_id, balance_stars, use_stars=False):
+def get_cf_menu(user_id, balance_stars):
     b_10 = int(balance_stars * 0.10)
     b_25 = int(balance_stars * 0.25)
     b_50 = int(balance_stars * 0.50)
@@ -61,25 +62,16 @@ def get_cf_menu(user_id, balance_stars, use_stars=False):
     if b_50 < 1: b_50 = 1
     if b_100 < 1: b_100 = 1
 
-    if use_stars:
-        btn_10 = f"{b_10} ⭐"
-        btn_25 = f"{b_25} ⭐"
-        btn_50 = f"{b_50} ⭐"
-        btn_100 = f"{b_100} ⭐"
-        balance_str = f"{balance_stars:,} ⭐"
-        toggle_btn = "💵 USD"
-    else:
-        btn_10 = f"${(b_10 * lc.STARS_TO_USD):.2f}"
-        btn_25 = f"${(b_25 * lc.STARS_TO_USD):.2f}"
-        btn_50 = f"${(b_50 * lc.STARS_TO_USD):.2f}"
-        btn_100 = f"${(b_100 * lc.STARS_TO_USD):.2f}"
-        balance_str = f"${(balance_stars * lc.STARS_TO_USD):.2f}"
-        toggle_btn = "🪙 Coins"
+    btn_10 = f"{b_10} ⭐"
+    btn_25 = f"{b_25} ⭐"
+    btn_50 = f"{b_50} ⭐"
+    btn_100 = f"{b_100} ⭐"
+    balance_str = f"{balance_stars:,} ⭐"
 
     text = (
-        '<blockquote>The game "coin flip" is a simple game of choosing between two options: head or tails. The player places a bet and guesses the outcome — if correct, they receive winnings equal to 2x their stake; if incorrect, the stake is lost. Everything is decided by a single click and a bit of luck.</blockquote>\n'
+        '<blockquote expandable>The game "coin flip" is a simple game of choosing between two options: head or tails. The player places a bet and guesses the outcome — if correct, they receive winnings equal to 2x their stake; if incorrect, the stake is lost. Everything is decided by a single click and a bit of luck.</blockquote>\n'
         '⬆️ Choose a bet or enter your own\n'
-        'Minimum bet - 0.10\n\n'
+        'Minimum bet - 10 ⭐\n\n'
         f'🔵 Current balance: {balance_str}'
     )
 
@@ -91,18 +83,17 @@ def get_cf_menu(user_id, balance_stars, use_stars=False):
         [
             InlineKeyboardButton(btn_50, callback_data=f"cf_bet_btn_{b_50}"),
             InlineKeyboardButton(btn_100, callback_data=f"cf_bet_btn_{b_100}")
-        ],
-        [InlineKeyboardButton(toggle_btn, callback_data="cf_toggle_curr")]
+        ]
     ]
     return text, InlineKeyboardMarkup(keyboard)
 
-async def cf_cancel_game(context: ContextTypes.DEFAULT_TYPE, chat_id: int, message_id: int, user_id: int, amount_usd: float):
+async def cf_cancel_game(context: ContextTypes.DEFAULT_TYPE, chat_id: int, message_id: int, user_id: int, amount_stars: int):
     # This will be called when game expires (Phase 2)
     profile = get_or_create_profile(user_id)
     display_name = profile.get('display_name') or profile.get('username') or 'Player'
     user_link = get_user_link(user_id, display_name)
     
-    text = f"🌑 Coin Flip game by {user_link} for ${amount_usd:.2f} was canceled — nobody accepted the invitation"
+    text = f"🌑 Coin Flip game by {user_link} for {amount_stars:,} ⭐ was canceled — nobody accepted the invitation"
     
     try:
         await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
@@ -110,6 +101,11 @@ async def cf_cancel_game(context: ContextTypes.DEFAULT_TYPE, chat_id: int, messa
         pass
         
     await context.bot.send_message(chat_id=chat_id, text=text, parse_mode=ParseMode.HTML)
+
+async def cf_challenge_timeout(context: ContextTypes.DEFAULT_TYPE):
+    job = context.job
+    data = job.data
+    await cf_cancel_game(context, data['chat_id'], data['message_id'], data['user_id'], data['bet_stars'])
 
 @handle_errors
 async def cf_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -145,14 +141,13 @@ async def cf_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             
             await update.message.delete()
             context.user_data['cf_bet'] = bet_amount
-            bet_usd = bet_amount * lc.STARS_TO_USD
             profile = get_or_create_profile(user_id)
             display_name = profile.get('display_name') or profile.get('username') or 'Player'
             user_link = get_user_link(user_id, display_name)
             
             text = (
                 f"🌑 Coin Flip game by {user_link}\n\n"
-                f"Bet: ${bet_usd:.2f}\n"
+                f"Bet: {bet_amount:,} ⭐\n"
                 f"Multiplier: ×{CF_MULTIPLIER}"
             )
             

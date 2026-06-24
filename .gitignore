@@ -33,3 +33,20 @@ backups/
 # OS
 Thumbs.db
 .DS_Store
+
+# Junk / Scratch / Test files
+find_bj.py
+find_mods.py
+gen_pdf.py
+integrate_ui.py
+replay_edits.py
+ruler.png
+test_current_blur.gif
+test_loss.jpg
+test_loss.py
+update_mines.py
+scratch/
+*.html
+*.pdf
+nssm.exe
+KeyActivationScreen.jsx

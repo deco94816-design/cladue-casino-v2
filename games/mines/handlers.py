@@ -19,76 +19,111 @@ from librate_casino import (
     is_admin, adjust_user_balance, user_balances,
 )
 
+def get_mines_bet_keyboard(balance_stars):
+    b_10 = int(balance_stars * 0.10)
+    b_25 = int(balance_stars * 0.25)
+    b_50 = int(balance_stars * 0.50)
+    b_100 = int(balance_stars)
+    
+    if b_10 < 10: b_10 = 10
+    if b_25 < 10: b_25 = 10
+    if b_50 < 10: b_50 = 10
+    if b_100 < 10: b_100 = 10
+
+    bets = sorted(list(set([b_10, b_25, b_50, b_100])))
+    
+    buttons = [InlineKeyboardButton(f"{b:,} ⭐", callback_data=f"mines_bet_{b}") for b in bets]
+    keyboard = []
+    for i in range(0, len(buttons), 2):
+        keyboard.append(buttons[i:i+2])
+    return InlineKeyboardMarkup(keyboard)
 
 async def handle_mines_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     user_id = query.from_user.id
     data = query.data
-    if data.startswith("mines_grid_"):
-        grid_size = int(data.replace("mines_grid_", ""))
+    if data.startswith("mines_bet_"):
+        bet_data = data.replace("mines_bet_", "")
+        
+        if bet_data == "all":
+            bet_amount = float(get_user_balance(user_id) or 0)
+        elif bet_data == "custom":
+            context.user_data['waiting_for_mines_bet'] = True
+            await query.edit_message_text(
+                "💬 <b>Enter your custom bet amount:</b>\n"
+                "Example: <code>100</code> or <code>500</code>",
+                parse_mode=ParseMode.HTML
+            )
+            return
+        else:
+            bet_amount = int(bet_data)
 
-        # Define available mines based on grid size
-        if grid_size == 3:
-            mines_options = [1, 2, 3, 4]
-        elif grid_size == 4:
-            mines_options = [1, 3, 5, 7]
-        else:  # 5x5
-            mines_options = [1, 3, 5, 7, 10, 12]
+        # Ensure they have enough balance
+        balance = get_user_balance(user_id)
+        if balance < bet_amount or bet_amount <= 0:
+            await query.answer("❌ Insufficient balance!", show_alert=True)
+            return
 
+        context.user_data['mines_bet_amount'] = bet_amount
+
+        # Show Mine Selection Screen (3 to 24 mines for a 5x5 grid)
+        mines_options = list(range(3, 25))
         keyboard = []
         row = []
         for mines in mines_options:
-            total_tiles = grid_size * grid_size
-            safe_tiles = total_tiles - mines
-            max_multiplier = round((total_tiles / safe_tiles) ** safe_tiles, 2)
-            row.append(InlineKeyboardButton(f"{mines} 💣", callback_data=f"mines_mines_{grid_size}_{mines}"))
-            if len(row) == 2:
+            row.append(InlineKeyboardButton(f"{mines} 💣", callback_data=f"mines_mines_{mines}"))
+            if len(row) == 4:
                 keyboard.append(row)
                 row = []
         if row:
             keyboard.append(row)
+        
+        keyboard.append([InlineKeyboardButton("🗑️ Delete", callback_data="mines_delete")])
 
         reply_markup = InlineKeyboardMarkup(keyboard)
         await query.edit_message_text(
-            f"💎 <b>MINES</b>\n\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"📊 <b>Grid Size:</b> <b>{grid_size}×{grid_size}</b>\n"
-            f"🎯 <b>Total Tiles:</b> <b>{grid_size * grid_size}</b>\n\n"
-            f"💣 <b>Select Number of Mines:</b>\n\n"
-            f"━━━━━━━━━━━━━━━━━━━━",
+            f"💣 <b>Select the number of mines</b>",
             reply_markup=reply_markup,
             parse_mode=ParseMode.HTML
         )
         return
 
+    if data == "mines_delete":
+        await query.message.delete()
+        return
+
     if data.startswith("mines_mines_"):
-        parts = data.split("_")
-        grid_size = int(parts[2])
-        num_mines = int(parts[3])
+        num_mines = int(data.replace("mines_mines_", ""))
+        bet_amount = context.user_data.get('mines_bet_amount')
+        grid_size = 5 # Force 5x5
 
-        # Store in context and ask for bet amount
-        context.user_data['mines_grid_size'] = grid_size
-        context.user_data['mines_num_mines'] = num_mines
-        context.user_data['waiting_for_mines_bet'] = True
+        if not bet_amount:
+            await query.answer("❌ Session expired. Please start over.", show_alert=True)
+            return
 
-        total_tiles = grid_size * grid_size
-        safe_tiles = total_tiles - num_mines
-        max_multiplier = round((total_tiles / safe_tiles) ** safe_tiles, 2)
         balance = get_user_balance(user_id)
+        if balance < bet_amount:
+            await query.answer("❌ Insufficient balance!", show_alert=True)
+            return
 
+        # Deduct bet and start game
+        if not adjust_user_balance(user_id, -bet_amount, game=True):
+            await query.answer("❌ Failed to deduct balance.", show_alert=True)
+            return
+            
+        from games.mines.engine import MinesGame
+        game = MinesGame(user_id, grid_size, num_mines, bet_amount)
+        mines_games[user_id] = game
+        
+        # Clear context
+        context.user_data.pop('mines_bet_amount', None)
+
+        message = format_mines_game_message(game)
+        keyboard = create_mines_grid_keyboard(game)
+        
         await query.edit_message_text(
-            f"💎 <b>MINES</b>\n\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"📊 <b>Game Configuration</b>\n"
-            f"Grid: <b>{grid_size}×{grid_size}</b>\n"
-            f"Mines: <b>{num_mines}</b> 💣\n"
-            f"Safe Tiles: <b>{safe_tiles}</b>\n"
-            f"Max Multiplier: <b>{max_multiplier}x</b>\n\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"💰 <b>Your Balance:</b> <b>{balance:,} ⭐</b>\n\n"
-            f"💫 <b>Enter your bet amount:</b>\n\n"
-            f"Example: <code>100</code> or <code>500</code>\n\n"
-            f"━━━━━━━━━━━━━━━━━━━━",
+            message,
+            reply_markup=keyboard,
             parse_mode=ParseMode.HTML
         )
         return
@@ -114,58 +149,86 @@ async def handle_mines_callback(update: Update, context: ContextTypes.DEFAULT_TY
                 return
 
             if game.game_state != "playing":
-                await query.answer(t("err_game_ended", user_id=user_id), show_alert=True)
+                await query.answer(t("err_game_ended", user_id=user_id))
+                return
+
+            if getattr(game, "processing", False):
+                await query.answer()
                 return
 
             # Check cooldown (1 second)
             time_since_last = (datetime.now() - game.last_click_time).total_seconds()
             if time_since_last < 1:
-                await query.answer(t("alert_please_wait", user_id=user_id), show_alert=True)
+                await query.answer(t("alert_please_wait", user_id=user_id))
                 return
+                
+            game.processing = True
+            try:
+                await query.answer()
 
-            # Click tile
-            result = game.click_tile(row, col)
+                import asyncio
+                
+                # Tile flip suspense animation
+                try:
+                    temp_kb = [list(r) for r in create_mines_grid_keyboard(game).inline_keyboard]
+                    temp_kb[row][col] = InlineKeyboardButton("⏳", callback_data="ignore")
+                    await query.edit_message_reply_markup(reply_markup=InlineKeyboardMarkup(temp_kb))
+                    await asyncio.sleep(0.4)
+                except Exception:
+                    pass  # Ignore if rate limited
 
-            if result is None:
-                await query.answer(t("err_tile_opened", user_id=user_id), show_alert=True)
-                return
+                # Click tile
+                result = game.click_tile(row, col)
 
-            if result is False:
-                # Hit a mine - game over
-                game.game_state = "lost"
+                if result is None:
+                    await query.answer(t("err_tile_opened", user_id=user_id), show_alert=True)
+                    return
 
-                # Update game stats (loss) - bet already deducted at start
-                update_game_stats(user_id, "mines", game.bet_amount, 0, False)
-                save_data()
+                if result is False:
+                    # Hit a mine - game over
+                    game.game_state = "lost"
 
-                # Format professional loss message
-                multiplier = game.calculate_multiplier()
-                loss_message = "💥 <b>GAME OVER</b> 💥\n\n"
-                loss_message += "━━━━━━━━━━━━━━━━━━━━\n"
-                loss_message += f"📊 <b>Game Summary</b>\n"
-                loss_message += f"Grid: <b>{game.grid_size}×{game.grid_size}</b> | Mines: <b>{game.num_mines}</b> 💣\n"
-                loss_message += f"💎 Diamonds Found: <b>{game.diamonds_found}</b>\n"
-                loss_message += f"📈 Final Multiplier: <b>{multiplier}x</b>\n\n"
-                loss_message += "━━━━━━━━━━━━━━━━━━━━\n"
-                loss_message += f"💰 <b>Bet Amount:</b> <b>{game.bet_amount:,} ⭐</b>\n"
-                loss_message += f"❌ <b>Result:</b> <b>-{game.bet_amount:,} ⭐</b>\n\n"
-                loss_message += "💣 <b>You hit a bomb!</b>\n"
-                loss_message += "━━━━━━━━━━━━━━━━━━━━\n\n"
+                    # Update game stats (loss) - bet already deducted at start
+                    update_game_stats(user_id, "mines", game.bet_amount, 0, False)
+                    from core.rigged_system.engine import update_profile_stats
+                    update_profile_stats(user_id, game.bet_amount, 0)
+                    save_data()
 
-                # Create grid keyboard with all mines revealed
+                    # Format professional loss message
+                    loss_message = (
+                        f"💲 Bet: {game.bet_amount:,} ⭐\n\n"
+                        f"💣 Mines: {game.num_mines}\n"
+                        f"💎 Crystals opened: {game.diamonds_found}\n\n"
+                        f"⭐ Game over\n"
+                        f"💣 You hit a mine\n\n"
+                        f"👛 Current balance: {get_user_balance(user_id):,} ⭐"
+                    )
+
+                    # Create grid keyboard with all mines revealed
+                    keyboard = create_mines_grid_keyboard(game)
+                    new_kb = list(keyboard.inline_keyboard)
+                    new_kb.append([
+                        InlineKeyboardButton("🔄 Repeat", callback_data=f"mines_mines_{game.num_mines}"),
+                        InlineKeyboardButton("📝 Change bet", callback_data="mines_newgame")
+                    ])
+                    keyboard = InlineKeyboardMarkup(new_kb)
+
+                    # Temporarily store the bet amount so repeat works smoothly
+                    context.user_data['mines_bet_amount'] = game.bet_amount
+
+                    await query.edit_message_text(loss_message, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+                    del mines_games[user_id]
+                    return
+
+                # Found diamond - update display
+                message = format_mines_game_message(game)
                 keyboard = create_mines_grid_keyboard(game)
-                keyboard.inline_keyboard.append([InlineKeyboardButton(t("mines_newgame", user_id=user_id), callback_data="mines_newgame")])
-
-                await query.edit_message_text(loss_message, reply_markup=keyboard, parse_mode=ParseMode.HTML)
-                del mines_games[user_id]
-                return
-
-            # Found diamond - update display
-            message = format_mines_game_message(game)
-            keyboard = create_mines_grid_keyboard(game)
-            await query.edit_message_text(message, reply_markup=keyboard, parse_mode=ParseMode.HTML)
-            multiplier = game.calculate_multiplier()
-            await query.answer(f"💎 Diamond found! {multiplier}x", show_alert=False)
+                await query.edit_message_text(message, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+                multiplier = game.calculate_multiplier()
+                await query.answer(f"💎 Diamond found! {multiplier}x", show_alert=False)
+            finally:
+                if user_id in mines_games:
+                    game.processing = False
         return
 
     if data.startswith("mines_cashout_"):
@@ -184,8 +247,10 @@ async def handle_mines_callback(update: Update, context: ContextTypes.DEFAULT_TY
             return
 
         if game.game_state != "playing":
-            await query.answer(t("err_game_ended", user_id=user_id), show_alert=True)
+            await query.answer(t("err_game_ended", user_id=user_id))
             return
+            
+        await query.answer()
 
         # Cash out
         win_amount = game.cash_out()
@@ -202,50 +267,47 @@ async def handle_mines_callback(update: Update, context: ContextTypes.DEFAULT_TY
 
         # Update game stats
         update_game_stats(user_id, "mines", game.bet_amount, win_amount, True)
+        from core.rigged_system.engine import update_profile_stats
+        update_profile_stats(user_id, game.bet_amount, win_amount)
 
         # Format professional win message
-        win_message = "✅ <b>CASHED OUT!</b> ✅\n\n"
-        win_message += "━━━━━━━━━━━━━━━━━━━━\n"
-        win_message += f"📊 <b>Game Summary</b>\n"
-        win_message += f"Grid: <b>{game.grid_size}×{game.grid_size}</b> | Mines: <b>{game.num_mines}</b> 💣\n"
-        win_message += f"💎 Diamonds Found: <b>{game.diamonds_found}</b>\n"
-        win_message += f"📈 Final Multiplier: <b>{multiplier}x</b>\n\n"
-        win_message += "━━━━━━━━━━━━━━━━━━━━\n"
-        win_message += f"💰 <b>Bet Amount:</b> <b>{game.bet_amount:,} ⭐</b>\n"
-        win_message += f"💵 <b>Win Amount:</b> <b>{win_amount:,} ⭐</b>\n"
-        win_message += f"📊 <b>Profit:</b> <b>+{profit:,} ⭐</b>\n\n"
-        win_message += "🎉 <b>Congratulations!</b>\n"
-        win_message += "━━━━━━━━━━━━━━━━━━━━\n\n"
+        win_message = (
+            f"💲 Bet: {game.bet_amount:,} ⭐\n\n"
+            f"💣 Mines: {game.num_mines}\n"
+            f"💎 Crystals opened: {game.diamonds_found}\n\n"
+            f"⭐ Cashout!\n"
+            f"🏆 You won: {win_amount:,} ⭐\n\n"
+            f"👛 Current balance: {get_user_balance(user_id):,} ⭐"
+        )
 
         # Create final grid display - show opened diamonds and unopened tiles
-        grid_text = "<b>Final Grid:</b>\n"
-        for r in range(game.grid_size):
-            for c in range(game.grid_size):
-                if (r, c) in game.opened_tiles:
-                    grid_text += "💎 "
-                else:
-                    grid_text += "⬜ "
-            grid_text += "\n"
+        keyboard = create_mines_grid_keyboard(game)
+        new_kb = list(keyboard.inline_keyboard)
+        new_kb.append([
+            InlineKeyboardButton("🔄 Repeat", callback_data=f"mines_mines_{game.num_mines}"),
+            InlineKeyboardButton("📝 Change bet", callback_data="mines_newgame")
+        ])
+        keyboard = InlineKeyboardMarkup(new_kb)
+        
+        # Temporarily store the bet amount so repeat works smoothly
+        context.user_data['mines_bet_amount'] = game.bet_amount
 
-        win_message += grid_text
-
-        keyboard = [[InlineKeyboardButton(t("mines_newgame", user_id=user_id), callback_data="mines_newgame")]]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-
-        await query.edit_message_text(win_message, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+        await query.edit_message_text(win_message, reply_markup=keyboard, parse_mode=ParseMode.HTML)
         del mines_games[user_id]
         return
 
     if data == "mines_newgame":
-        # Reset to grid selection
-        keyboard = [
-            [
-                InlineKeyboardButton("3×3", callback_data="mines_grid_3"),
-                InlineKeyboardButton("4×4", callback_data="mines_grid_4"),
-                InlineKeyboardButton("5×5", callback_data="mines_grid_5"),
-            ]
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
+        # Reset to new betting screen
+        balance = get_user_balance(user_id)
+        reply_markup = get_mines_bet_keyboard(balance)
+        await query.edit_message_text(
+            "💣 <b>Mines</b>\n\n"
+            "⬆️ Choose a bet or enter your own\n\n"
+            "Minimum bet - <b>10 ⭐</b>\n\n"
+            f"👛 Current balance: <b>{balance:,} ⭐</b>",
+            reply_markup=reply_markup,
+            parse_mode=ParseMode.HTML
+        )
 
         balance = get_user_balance(user_id)
 

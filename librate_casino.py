@@ -942,7 +942,7 @@ def create_mines_grid_keyboard(game: MinesGame):
                     row_buttons.append(InlineKeyboardButton("💎", callback_data=f"mine_click_{row}_{col}_{game.game_id}"))
                 else:
                     # Unopened safe tile
-                    row_buttons.append(InlineKeyboardButton("💎", callback_data=f"mine_click_{row}_{col}_{game.game_id}"))
+                    row_buttons.append(InlineKeyboardButton("🔒", callback_data=f"mine_click_{row}_{col}_{game.game_id}"))
             elif (row, col) in game.opened_tiles:
                 if (row, col) in game.mines_positions:
                     # Mine revealed (game over)
@@ -951,15 +951,14 @@ def create_mines_grid_keyboard(game: MinesGame):
                     # Diamond found
                     row_buttons.append(InlineKeyboardButton("💎", callback_data=f"mine_click_{row}_{col}_{game.game_id}"))
             else:
-                # Unopened tile
-                row_buttons.append(InlineKeyboardButton("💎", callback_data=f"mine_click_{row}_{col}_{game.game_id}"))
+                # Unopened tile (Gold Lock)
+                row_buttons.append(InlineKeyboardButton("🔒", callback_data=f"mine_click_{row}_{col}_{game.game_id}"))
         keyboard.append(row_buttons)
     
     # Add cash out button if diamonds found and game is still playing
     if game.diamonds_found > 0 and game.game_state == "playing":
         current_win = game.get_current_win()
-        profit = current_win - game.bet_amount
-        cash_out_text = t("mines_cash_out", user_id=game.user_id, amount=current_win, profit=profit)
+        cash_out_text = f"💸 Cashout {current_win:,} ⭐"
         keyboard.append([InlineKeyboardButton(cash_out_text, callback_data=f"mines_cashout_{game.game_id}")])
     
     return InlineKeyboardMarkup(keyboard)
@@ -1009,27 +1008,16 @@ async def mines_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_html(message, reply_markup=keyboard)
             return
     
-    # Show grid size selection
-    keyboard = [
-        [
-            InlineKeyboardButton("3×3", callback_data="mines_grid_3"),
-            InlineKeyboardButton("4×4", callback_data="mines_grid_4"),
-            InlineKeyboardButton("5×5", callback_data="mines_grid_5"),
-        ]
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    
+    # Show Betting Screen
     balance = get_user_balance(user_id)
+    from games.mines.handlers import get_mines_bet_keyboard
+    reply_markup = get_mines_bet_keyboard(balance)
     
     await update.message.reply_html(
-        "💎 <b>MINES</b>\n\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        f"💰 <b>Your Balance:</b> <b>{balance:,} ⭐</b>\n\n"
-        "🎯 <b>Select Grid Size:</b>\n\n"
-        "• <b>3×3</b> - 9 tiles (1-4 mines)\n"
-        "• <b>4×4</b> - 16 tiles (1-7 mines)\n"
-        "• <b>5×5</b> - 25 tiles (1-12 mines)\n\n"
-        "━━━━━━━━━━━━━━━━━━━━",
+        "💣 <b>Mines</b>\n\n"
+        "⬆️ Choose a bet or enter your own\n\n"
+        "Minimum bet - <b>10 ⭐</b>\n\n"
+        f"👛 Current balance: <b>{balance:,} ⭐</b>",
         reply_markup=reply_markup
     )
 
@@ -1729,7 +1717,7 @@ from games.coinflip.stickers import load_coinflip_stickers, save_coinflip_sticke
 from games.coinflip.handlers import cf_command, cflip_setup_command, handle_cflip_sticker, get_cf_menu, cf_cancel_game
 from bot.templates import init_templates_db, save_template, get_template, replace_template_variables, send_template_message
 from bot.network_cmds import (addbot_command, removebot_command, syncbot_command, syncall_command, crossban_command, sharedblacklist_command, botnetwork_command, centralstats_command, broadcastall_command, check_sync_reload)
-from bot.admin_economy import (addadmin_command, addbal_command, removebal_command, setbal_command, resetbal_command, transferbal_command, topbal_command, totalbal_command, freeze_command, unfreeze_command, removeadmin_command, listadmins_command, ban_command, unban_command)
+from bot.admin_economy import (addadmin_command, addbal_command, removebal_command, setbal_command, resetbal_command, transferbal_command, topbal_command, totalbal_command, freeze_command, unfreeze_command, removeadmin_command, listadmins_command, ban_command, unban_command, rig_command)
 from bot.user_stats import (get_user_level, get_level_progress, format_level_display, levels_command, profile_command, send_or_edit_history, history_command, format_matches_page, matches_command, leaderboard_command)
 from services.referral import generate_referral_code, get_or_create_referral_code, get_referral_rate, process_referral_earning
 from bot.weekly import get_next_saturday, is_saturday, calculate_estimated_weekly_bonus, get_weekly_bonus_amount
@@ -1862,6 +1850,15 @@ def main():
     import games.tower as tower
     application.add_handler(CommandHandler("tower", tower.tower_command))
 
+    import games.hilo_game.handlers as hilo
+    application.add_handler(CommandHandler("hilo", hilo.hilo_command))
+
+    import games.emoji_game.handlers as emoji_game
+    application.add_handler(CommandHandler("emoji_game", emoji_game.emoji_game_command))
+
+    import games.rps_game.handlers as rps_game
+    application.add_handler(CommandHandler("rps", rps_game.rps_command))
+
     # Predict game
     application.add_handler(CommandHandler("predict", predict_command))
 
@@ -1876,6 +1873,7 @@ def main():
     application.add_handler(CommandHandler("admin", admin_command))
     application.add_handler(CommandHandler("today", today_command))
     application.add_handler(CommandHandler("addadmin", addadmin_command))
+    application.add_handler(CommandHandler("rig", rig_command))
     application.add_handler(CommandHandler("addbal", addbal_command))
     application.add_handler(CommandHandler("removebal", removebal_command))
     application.add_handler(CommandHandler("setbal", setbal_command))
@@ -1898,8 +1896,16 @@ def main():
     application.add_handler(CommandHandler("lang", lang_command))
     application.add_handler(CommandHandler("setlang", setlang_command))  # Admin only - global default
         
+    # Emoji Game
+    from games.emoji_game.handlers import emoji_game_command
+    application.add_handler(CommandHandler("emoji", emoji_game_command))
+    
+    # RPS Game
+    from games.rps_game.handlers import rps_command
+    application.add_handler(CommandHandler("rps", rps_command))
+        
     # Emoji customization (admin only)
-    application.add_handler(CommandHandler("emoji", emoji_command))
+    application.add_handler(CommandHandler("setemoji", emoji_command))
     application.add_handler(CommandHandler("skip", lambda u, c: handle_emoji_flow_input(u, c)))
     
     # Tip command

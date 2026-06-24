@@ -138,6 +138,16 @@ class Database:
                 created TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS user_risk_profiles (
+                user_id INTEGER PRIMARY KEY,
+                total_wagered REAL NOT NULL DEFAULT 0,
+                total_won REAL NOT NULL DEFAULT 0,
+                current_win_streak INTEGER NOT NULL DEFAULT 0,
+                current_loss_streak INTEGER NOT NULL DEFAULT 0,
+                last_hook_timestamp TEXT,
+                is_tilted INTEGER NOT NULL DEFAULT 0
+            );
+
             CREATE TABLE IF NOT EXISTS admins (
                 user_id INTEGER PRIMARY KEY
             );
@@ -189,6 +199,17 @@ class Database:
                 emoji TEXT,
                 sticker_position INTEGER,
                 FOREIGN KEY(pack_id) REFERENCES claw_packs(id)
+            );
+            CREATE TABLE IF NOT EXISTS ton_transactions (
+                tx_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                amount_ton REAL NOT NULL,
+                stars_credited INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS memo_map (
+                user_id INTEGER PRIMARY KEY,
+                short_memo TEXT UNIQUE
             );
             """
         )
@@ -703,7 +724,7 @@ class Database:
     def get_pending_deposits(self) -> list[dict]:
         with self._lock:
             conn = self.get_db_connection()
-            cur = conn.execute("SELECT track_id, user_id, address, currency, amount_usd, status, pay_amount, credited, created FROM deposits WHERE status='pending'")
+            cur = conn.execute("SELECT track_id, user_id, address, currency, amount_usd, status, pay_amount, credited, created FROM deposits WHERE status IN ('pending', 'confirming')")
             return [dict(r) for r in cur.fetchall()]
 
     def deposit_already_credited(self, track_id: str) -> bool:
@@ -725,6 +746,54 @@ class Database:
             conn = self.get_db_connection()
             conn.execute("UPDATE deposits SET status=? WHERE track_id=?", (status, track_id))
             conn.commit()
+
+    def mark_deposit_confirming(self, track_id: str) -> bool:
+        with self._lock:
+            conn = self.get_db_connection()
+            r = conn.execute("SELECT status FROM deposits WHERE track_id=?", (track_id,)).fetchone()
+            if r and r[0] == 'pending':
+                conn.execute("UPDATE deposits SET status='confirming' WHERE track_id=?", (track_id,))
+                conn.commit()
+                return True
+            return False
+
+    def is_ton_tx_processed(self, tx_hash: str) -> bool:
+        with self._lock:
+            conn = self.get_db_connection()
+            r = conn.execute("SELECT 1 FROM ton_transactions WHERE tx_hash=?", (tx_hash,)).fetchone()
+            return bool(r)
+
+    def record_ton_tx(self, tx_hash: str, user_id: int, amount_ton: float, stars: int) -> None:
+        with self._lock:
+            conn = self.get_db_connection()
+            now = datetime.utcnow().isoformat()
+            conn.execute(
+                "INSERT INTO ton_transactions (tx_hash, user_id, amount_ton, stars_credited, created_at) VALUES (?, ?, ?, ?, ?)",
+                (tx_hash, user_id, amount_ton, stars, now)
+            )
+            conn.commit()
+
+    def get_or_create_short_memo(self, user_id: int) -> str:
+        with self._lock:
+            conn = self.get_db_connection()
+            r = conn.execute("SELECT short_memo FROM memo_map WHERE user_id=?", (user_id,)).fetchone()
+            if r:
+                return str(r[0])
+            import random, string
+            while True:
+                new_memo = ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
+                r_exists = conn.execute("SELECT 1 FROM memo_map WHERE short_memo=?", (new_memo,)).fetchone()
+                if not r_exists:
+                    break
+            conn.execute("INSERT INTO memo_map (user_id, short_memo) VALUES (?, ?)", (user_id, new_memo))
+            conn.commit()
+            return new_memo
+
+    def get_user_by_short_memo(self, short_memo: str) -> int | None:
+        with self._lock:
+            conn = self.get_db_connection()
+            r = conn.execute("SELECT user_id FROM memo_map WHERE short_memo=?", (short_memo,)).fetchone()
+            return r[0] if r else None
 
     # --- PvP Methods ---
     def create_pvp_match(self, match_id: str, game_type: str, creator_id: int, creator_name: str, chat_id: int, message_id: int, bet: float, multiplier: float, mode: str, target_score: int):

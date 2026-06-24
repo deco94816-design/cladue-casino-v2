@@ -7,6 +7,7 @@ librate_casino; rebound STARS_TO_USD read live via lc.STARS_TO_USD. Re-imported
 into librate_casino so button_callback (pred_ delegation) and main resolve them.
 """
 
+import asyncio
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
@@ -17,6 +18,7 @@ from librate_casino import (
     predict_sessions, game_sessions, register_menu_owner,
     update_game_stats, adjust_user_balance,
     PREDICT_DEFAULT_BET, PREDICT_MIN_BET,
+    get_or_create_profile, get_user_link,
 )
 from games.predict.engine import predict_get_multiplier
 

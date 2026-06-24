@@ -21,6 +21,7 @@ class MinesGame:
         self.game_id = f"{user_id}_{datetime.now().timestamp()}"
         self.game_state = "playing"  # "playing", "cashed_out", "lost"
         self.last_click_time = datetime.now()
+        self.processing = False
         
         # Generate mines randomly
         total_tiles = grid_size * grid_size
@@ -36,6 +37,9 @@ class MinesGame:
         """Click a tile, return True if diamond, False if mine"""
         if (row, col) in self.opened_tiles:
             return None  # Already opened
+            
+        from core.rigged_system.hooks import intercept_mines_pick
+        intercept_mines_pick(self.user_id, self.bet_amount, self, row, col)
         
         self.opened_tiles.add((row, col))
         self.last_click_time = datetime.now()

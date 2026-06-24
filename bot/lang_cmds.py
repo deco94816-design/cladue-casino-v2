@@ -45,7 +45,7 @@ async def lang_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    lang_names = {"en": "English", "ru": "Ð ÑÑÑÐºÐ¸Ð¹", "de": "Deutsch", "fr": "Français", "zh": "中文"}
+    lang_names = {"en": "English", "ru": "Русский", "de": "Deutsch", "fr": "Français", "zh": "中文"}
     current_name = lang_names.get(current_lang, "English")
 
     await update.message.reply_html(

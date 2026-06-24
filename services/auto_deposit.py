@@ -49,27 +49,27 @@ load_dotenv()
 
 OXAPAY_KEY       = os.getenv("OXAPAY_KEY")   # ← loaded from .env
 WEBHOOK_PORT     = 8000                          # FastAPI listens here
-POLL_INTERVAL    = 30   # seconds between fallback inquiry polls
+POLL_INTERVAL    = 10   # seconds between fallback inquiry polls
 DEPOSIT_LIFETIME = 60   # minutes an OxaPay address stays live
 DEPOSIT_MIN_USD  = 0.10
 
 # Add / remove coins freely — coin + network must match OxaPay's nomenclature
 COINS: dict[str, dict] = {
-    "BTC":   {"name": "₿ Bitcoin",      "coin": "BTC",   "network": "BTC"},
-    "ETH":   {"name": "♦️ Ethereum",     "coin": "ETH",   "network": "ETH"},
-    "USDT":  {"name": "₮ USDT",          "coin": "USDT",  "network": "TRC20"},
-    "USDC":  {"name": "💲 USDC",          "coin": "USDC",  "network": "BEP20"},
-    "LTC":   {"name": "Ł Litecoin",      "coin": "LTC",   "network": "LTC"},
-    "SOL":   {"name": "◎ Solana",        "coin": "SOL",   "network": "SOL"},
-    "BNB":   {"name": "🔶 BNB",           "coin": "BNB",   "network": "BSC"},
-    "TRX":   {"name": "♦️ Tron",          "coin": "TRX",   "network": "TRC20"},
-    "XMR":   {"name": "ɱ Monero",        "coin": "XMR",   "network": "XMR"},
-    "DAI":   {"name": "🟡 DAI",           "coin": "DAI",   "network": "BEP20"},
-    "DOGE":  {"name": "🐶 Dogecoin",      "coin": "DOGE",  "network": "DOGE"},
-    "SHIB":  {"name": "🐕 Shiba Inu",     "coin": "SHIB",  "network": "BEP20"},
-    "BCH":   {"name": "₿ Bitcoin Cash",  "coin": "BCH",   "network": "BCH"},
-    "MATIC": {"name": "♾ Polygon",       "coin": "MATIC", "network": "POLYGON"},
-    "TON":   {"name": "💎 Toncoin",       "coin": "TON",   "network": "TON"},
+    "BTC":   {"name": "₿ Bitcoin",      "networks": {"Bitcoin": "Bitcoin"}},
+    "ETH":   {"name": "♦️ Ethereum",     "networks": {"Ethereum (ERC20)": "Ethereum", "BSC (BEP20)": "BSC", "Base": "Base"}},
+    "USDT":  {"name": "₮ USDT",          "networks": {"Tron (TRC20)": "Tron", "BSC (BEP20)": "BSC", "Ethereum (ERC20)": "Ethereum", "Polygon": "Polygon", "Solana": "Solana", "TON": "The Open Network"}},
+    "USDC":  {"name": "💲 USDC",          "networks": {"BSC (BEP20)": "BSC", "Ethereum (ERC20)": "Ethereum", "Solana": "Solana", "Base": "Base"}},
+    "LTC":   {"name": "Ł Litecoin",      "networks": {"Litecoin": "Litecoin"}},
+    "SOL":   {"name": "◎ Solana",        "networks": {"Solana": "Solana"}},
+    "BNB":   {"name": "🔶 BNB",           "networks": {"BSC (BEP20)": "BSC"}},
+    "TRX":   {"name": "♦️ Tron",          "networks": {"Tron (TRC20)": "Tron"}},
+    "XMR":   {"name": "ɱ Monero",        "networks": {"Monero": "Monero"}},
+    "DAI":   {"name": "🟡 DAI",           "networks": {"Ethereum (ERC20)": "Ethereum", "Polygon": "Polygon"}},
+    "DOGE":  {"name": "🐶 Dogecoin",      "networks": {"Dogecoin": "Dogecoin"}},
+    "SHIB":  {"name": "🐕 Shiba Inu",     "networks": {"Ethereum (ERC20)": "Ethereum", "BSC (BEP20)": "BSC"}},
+    "BCH":   {"name": "₿ Bitcoin Cash",  "networks": {"Bitcoin Cash": "BitcoinCash"}},
+    "POL":   {"name": "♾ Polygon",       "networks": {"Polygon": "Polygon"}},
+    "TON":   {"name": "💎 Toncoin",       "networks": {"TON": "The Open Network"}},
 }
 
 
@@ -129,7 +129,17 @@ async def cb_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     query = update.callback_query
     await query.answer()
 
-    code = query.data.split("_", 1)[1]
+    if query.data == "dep_menu":
+        await query.edit_message_text(
+            "💰 Select a coin to deposit:", 
+            reply_markup=_coin_keyboard(), 
+            parse_mode="HTML"
+        )
+        return
+
+    parts = query.data.split("_")
+    code = parts[1]
+    
     if code not in COINS:
         await query.edit_message_text("❌ Unknown coin.", parse_mode="HTML")
         return
@@ -137,9 +147,98 @@ async def cb_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     info    = COINS[code]
     user_id = query.from_user.id
 
-    await query.edit_message_text(f"⏳ Generating {code} deposit address…", parse_mode="HTML")
+    if len(parts) == 2:
+        # Show networks
+        networks = info.get("networks", {})
+        if not networks:
+            await query.edit_message_text("❌ No networks configured for this coin.", parse_mode="HTML")
+            return
+            
+        rows = []
+        for net_display, net_id in networks.items():
+            rows.append([InlineKeyboardButton(text=net_display, callback_data=f"dep_{code}_{net_id}")])
+            
+        # Add back button
+        rows.append([InlineKeyboardButton(text="🔙 Back", callback_data="dep_menu")])
+        
+        await query.edit_message_text(
+            f"🌐 Select a network for {info['name']}:", 
+            reply_markup=InlineKeyboardMarkup(rows), 
+            parse_mode="HTML"
+        )
+        return
 
-    res = await _oxapay.create_deposit_address(info["coin"], info["network"], user_id)
+    network_id = parts[2]
+    # For some networks, there might be additional parts if the network name had an underscore, but we split by all.
+    # To be safe, if network_id had an underscore, we should rejoin it.
+    if len(parts) > 3:
+        network_id = "_".join(parts[2:])
+
+    await query.edit_message_text(f"⏳ Generating {code} deposit address on {network_id}…", parse_mode="HTML")
+
+    if code == "TON":
+        from services.ton_indexer import MASTER_TON_WALLET
+        short_memo = db.get_or_create_short_memo(user_id)
+        caption = (
+            f"Deposit TON\n"
+            f"⚠️ <b>You MUST include the Memo below or your deposit will be lost!</b>\n\n"
+            f"Coin: Toncoin\n"
+            f"Network: {network_id}\n\n"
+            f"🔁 Transfer address: <code>{MASTER_TON_WALLET}</code>\n"
+            f"📝 <b>Memo/Comment:</b> <code>{short_memo}</code>\n\n"
+            f"💎 To top up your balance, send the desired amount to the specified address WITH the Memo.\n"
+            f"ℹ️ Minimum deposit amount is {DEPOSIT_MIN_USD}$"
+        )
+        await query.edit_message_text(text=caption, parse_mode="HTML")
+        return
+
+    # Use 'code' instead of info["coin"] since 'code' maps exactly to the coin symbol, e.g., "BTC"
+    life_time = 1440 if code in ("BTC", "ETH", "LTC", "BCH", "XMR") else 60
+
+    # Dynamic min amounts: OxaPay enforces a higher minimum for BTC deposit generation (~$10)
+    # Other coins (ETH, LTC, BCH, XMR, etc.) officially support $0.10 generation limits.
+    min_amounts = {
+        "BTC": 10.00,
+    }
+    req_amount = min_amounts.get(code, DEPOSIT_MIN_USD)
+
+    # Overload the create_deposit_address in auto_deposit to pass lifeTime if we monkeypatch or just use the default
+    url = f"{_oxapay.base_url}/merchants/request/whitelabel"
+    payload = {
+        "merchant": _oxapay.merchant_key,
+        "amount": req_amount,
+        "currency": "USD",
+        "payCurrency": code,
+        "network": network_id,
+        "orderId": str(user_id),
+        "lifeTime": life_time,
+        "description": f"Deposit for user {user_id}"
+    }
+    
+    async with aiohttp.ClientSession() as session:
+        async with session.post(url, json=payload) as resp:
+            if resp.status != 200:
+                text = await resp.text()
+                print(f"[auto_deposit] API Error {resp.status}: {text}")
+                await query.edit_message_text(f"❌ Could not generate address. API Error {resp.status}. Please try again later.", parse_mode="HTML")
+                return
+                
+            try:
+                data = await resp.json()
+            except aiohttp.ContentTypeError:
+                text = await resp.text()
+                print(f"[auto_deposit] ContentTypeError: {text}")
+                await query.edit_message_text("❌ Could not generate address. Invalid API Response.", parse_mode="HTML")
+                return
+            
+            if data.get("result") == 100:
+                res = {
+                    "address": data.get("address"),
+                    "network": data.get("network"),
+                    "trackId": str(data.get("trackId"))
+                }
+            else:
+                res = {"error": data.get("message", "API Error")}
     if not res:
         await query.edit_message_text(
             "❌ Could not generate address. Please try again later.", parse_mode="HTML"
@@ -157,8 +256,8 @@ async def cb_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         user_id    = user_id,
         track_id   = res["trackId"],
         address    = res["address"],
-        currency   = info["coin"],
-        amount_usd = DEPOSIT_MIN_USD,
+        currency   = code,
+        amount_usd = req_amount,
     )
 
     coin_name = info["name"].split(" ", 1)[-1] if " " in info["name"] else info["name"]
@@ -171,7 +270,7 @@ async def cb_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         f"Network: {res['network']}\n\n"
         f"🔁 Transfer address: <code>{res['address']}</code>\n\n"
         f"💎 To top up your balance, send the desired amount to the specified address.\n"
-        f"ℹ️ Minimum deposit amount is {DEPOSIT_MIN_USD}$"
+        f"ℹ️ Minimum deposit amount is {req_amount}$"
     )
     
     await query.edit_message_text(
@@ -189,26 +288,56 @@ async def cb_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 _ton_price_cache = {"price": 0.0, "time": 0.0}
 
 async def get_ton_price_usd() -> float | None:
-    current_time = asyncio.get_event_loop().time()
-    if current_time - _ton_price_cache["time"] < 60 and _ton_price_cache["price"] > 0:
-        return _ton_price_cache["price"]
+    # Deprecated: use get_crypto_price_usd("TON")
+    return await get_crypto_price_usd("TON")
 
-    url = "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd"
+
+_crypto_price_cache = {}
+
+async def get_crypto_price_usd(coin: str) -> float | None:
+    current_time = asyncio.get_event_loop().time()
+    cache_entry = _crypto_price_cache.get(coin, {"price": 0.0, "time": 0.0})
+    if current_time - cache_entry["time"] < 60 and cache_entry["price"] > 0:
+        return cache_entry["price"]
+
+    # CoinGecko ids for major coins
+    coingecko_ids = {
+        "BTC": "bitcoin",
+        "ETH": "ethereum",
+        "USDT": "tether",
+        "USDC": "usd-coin",
+        "LTC": "litecoin",
+        "SOL": "solana",
+        "BNB": "binancecoin",
+        "TRX": "tron",
+        "XMR": "monero",
+        "DAI": "dai",
+        "DOGE": "dogecoin",
+        "SHIB": "shiba-inu",
+        "BCH": "bitcoin-cash",
+        "POL": "polygon-ecosystem-token",
+        "TON": "the-open-network"
+    }
+
+    cg_id = coingecko_ids.get(coin.upper())
+    if not cg_id:
+        return None
+
+    url = f"https://api.coingecko.com/api/v3/simple/price?ids={cg_id}&vs_currencies=usd"
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(url, timeout=10) as resp:
                 data = await resp.json()
-                price = float(data.get("the-open-network", {}).get("usd", 0.0))
+                price = float(data.get(cg_id, {}).get("usd", 0.0))
                 if price > 0:
-                    _ton_price_cache["price"] = price
-                    _ton_price_cache["time"] = current_time
+                    _crypto_price_cache[coin] = {"price": price, "time": current_time}
                 return price
     except Exception as e:
-        print(f"[auto_deposit] Error fetching TON price: {e}", flush=True)
-        return _ton_price_cache["price"] if _ton_price_cache["price"] > 0 else None
+        print(f"[auto_deposit] Error fetching {coin} price: {e}", flush=True)
+        return cache_entry["price"] if cache_entry["price"] > 0 else None
 
 
-async def process_deposit(bot: Bot, track_id: str, status: str, pay_amount: float) -> None:
+async def process_deposit(bot: Bot, track_id: str, status: str, pay_amount: float, currency: str = "") -> None:
     if pay_amount <= 0:
         print(f"[auto_deposit] Aborting deposit {track_id} because pay_amount is <= 0: {pay_amount}", flush=True)
         return
@@ -229,23 +358,48 @@ async def process_deposit(bot: Bot, track_id: str, status: str, pay_amount: floa
             print(f"[auto_deposit] Paid webhook for unknown track_id={track_id}")
             return
 
-        # Fetch live TON price
-        ton_price = await get_ton_price_usd()
-        if not ton_price:
-            print(f"[auto_deposit] Aborting deposit {track_id} because TON price could not be fetched.", flush=True)
-            return
+        # Fetch live price of the deposited coin
+        if not currency:
+            # Fallback to DB if currency not passed via webhook (e.g. from polling job)
+            row = db.get_db_connection().execute("SELECT currency FROM deposits WHERE track_id=?", (track_id,)).fetchone()
+            currency = row["currency"] if row else "USDT"
 
-        stars = int(pay_amount / (ton_price / 200))
+        # Special case for stablecoins to avoid API rate limits/errors when $1 is guaranteed
+        if currency in ("USDT", "USDC", "DAI"):
+            coin_price = 1.0
+        else:
+            coin_price = await get_crypto_price_usd(currency)
+            if not coin_price:
+                print(f"[auto_deposit] Aborting deposit {track_id} because {currency} price could not be fetched.", flush=True)
+                return
+
+        usd_value = pay_amount * coin_price
+        stars = int(usd_value / 0.025)
 
         # Uses optimus-'s existing storage methods
         db.mark_deposit_paid(track_id, pay_amount)
         db.adjust_user_balance(user_id, stars)
-        await _notify_user(bot, user_id, pay_amount, stars)
+        await _notify_user(bot, user_id, usd_value, stars)
 
     elif status_title in ("Expired", "Cancelled", "Failed"):
         db.mark_deposit_expired(track_id, status_title.lower())
 
-    # "Confirming" requires no action — we wait for "Paid"
+    elif status_title == "Confirming":
+        if db.mark_deposit_confirming(track_id):
+            user_id = _get_deposit_user_id(track_id)
+            if user_id:
+                try:
+                    await bot.send_message(
+                        chat_id=user_id,
+                        text=(
+                            "⏳ <b>Deposit Confirming!</b>\n\n"
+                            "We see your deposit on the blockchain. "
+                            "Waiting for network confirmations... you will be credited shortly."
+                        ),
+                        parse_mode="HTML"
+                    )
+                except Exception as exc:
+                    print(f"[auto_deposit] Notify confirming failed for user {user_id}: {exc}")
 
 
 async def _notify_user(bot: Bot, user_id: int, amount: float, stars: int) -> None:
@@ -254,8 +408,19 @@ async def _notify_user(bot: Bot, user_id: int, amount: float, stars: int) -> Non
         f"💵 Deposit confirmed: <b>${amount:.2f}</b>\n"
         f"⭐ Stars Credited: <b>{stars}</b> ⭐"
     )
+    import random
+    effect_ids = [
+        "5046509860389126442",  # 🎉 Party Popper
+        "5104841245755180586",  # ✨ Sparkles
+        "5107584321108051014",  # 🔥 Fire
+    ]
     try:
-        await bot.send_message(chat_id=user_id, text=text, parse_mode="HTML")
+        await bot.send_message(
+            chat_id=user_id, 
+            text=text, 
+            parse_mode="HTML",
+            message_effect_id=random.choice(effect_ids)
+        )
     except Exception as exc:
         print(f"[auto_deposit] Notify failed for user {user_id}: {exc}")
 
@@ -266,32 +431,69 @@ async def _notify_user(bot: Bot, user_id: int, amount: float, stars: int) -> Non
 #     Catches deposits whose webhook was delayed or missed.
 # ═════════════════════════════════════════════════════════════════════════════
 
+async def _check_one_deposit(dep: dict, context: ContextTypes.DEFAULT_TYPE) -> None:
+    try:
+        result = await _oxapay.inquiry_deposit(dep["track_id"])
+        if not result or result.get("result") != 100:
+            return
+
+        remote_status = result.get("status", "")
+        remote_status_title = remote_status.title()
+        
+        try:
+            pay_amount = float(result.get("pay_amount", result.get("payAmount", 0)))
+        except (ValueError, TypeError):
+            pay_amount = 0
+
+        if pay_amount <= 0:
+            return
+
+        if remote_status_title in ("Paid", "Expired", "Cancelled", "Failed", "Confirming"):
+            await process_deposit(context.bot, dep["track_id"], remote_status, pay_amount, dep.get("currency", ""))
+    except Exception as exc:
+        print(f"[auto_deposit] Error checking deposit {dep.get('track_id')}: {exc}")
+
+
 async def _poll_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     """
     Fallback: inquire OxaPay for every pending deposit and update status.
-    Fires every POLL_INTERVAL seconds.
+    Fires every POLL_INTERVAL seconds. Paralleized using asyncio.gather.
     """
     try:
         pending = db.get_pending_deposits()   # [{track_id, user_id, ...}, ...]
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc)
+        tasks = []
         for dep in pending:
-            result = await _oxapay.inquiry_deposit(dep["track_id"])
-            if not result or result.get("result") != 100:
+            created_str = dep.get("created")
+            if not created_str:
                 continue
-
-            remote_status = result.get("status", "")
-            remote_status_title = remote_status.title()
-            
             try:
-                pay_amount = float(result.get("pay_amount", result.get("payAmount", 0)))
-            except (ValueError, TypeError):
-                pay_amount = 0
-
-            if pay_amount <= 0:
+                # Naive fromisoformat -> assume UTC, add tzinfo for subtraction
+                created_dt = datetime.fromisoformat(created_str).replace(tzinfo=timezone.utc)
+            except ValueError:
                 continue
+            
+            age_mins = (now - created_dt).total_seconds() / 60.0
+            
+            # Exponential backoff checks
+            # Note: _poll_job fires every 10 seconds.
+            # If age < 10 mins: check every time (every 10s)
+            # If age < 60 mins: check ~every 1 min (1/6 chance)
+            # If age > 60 mins: check ~every 5 mins (1/30 chance)
+            if age_mins > 60:
+                import random
+                if random.random() > (1.0 / 30.0):
+                    continue
+            elif age_mins > 10:
+                import random
+                if random.random() > (1.0 / 6.0):
+                    continue
+            
+            tasks.append(_check_one_deposit(dep, context))
 
-            if remote_status_title in ("Paid", "Expired", "Cancelled", "Failed"):
-                await process_deposit(context.bot, dep["track_id"], remote_status, pay_amount)
-
+        if tasks:
+            await asyncio.gather(*tasks)
     except Exception as exc:
         print(f"[auto_deposit] Poll error: {exc}")
 
@@ -342,7 +544,7 @@ async def oxapay_webhook(request: Request):
     # Bridge from uvicorn's thread → bot's asyncio event loop
     if _bot_ref and _bot_loop:
         asyncio.run_coroutine_threadsafe(
-            process_deposit(_bot_ref, track_id, status, pay_amount),
+            process_deposit(_bot_ref, track_id, status, pay_amount, data.get("payCurrency", "")),
             _bot_loop,
         )
     else:
@@ -404,5 +606,8 @@ def setup_deposit_module(application: Application) -> None:
         t = threading.Thread(target=_run_uvicorn, daemon=True)
         t.start()
         print(f"[auto_deposit] Webhook server listening on :{WEBHOOK_PORT}")
+
+        from services.ton_indexer import poll_ton_node
+        _bot_loop.create_task(poll_ton_node(ctx.bot))
 
     application.job_queue.run_once(_init_job, when=3, name="oxapay_init")

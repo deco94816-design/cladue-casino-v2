@@ -90,8 +90,15 @@ async def successful_payment(update: Update, context: ContextTypes.DEFAULT_TYPE)
     adjust_user_balance(user_id, amount)
     balance = get_user_balance(user_id)
     
+    import random
+    effect_ids = [
+        "5046509860389126442",  # 🎉 Party Popper
+        "5104841245755180586",  # ✨ Sparkles
+        "5107584321108051014",  # 🔥 Fire
+    ]
     await update.message.reply_html(
         f"✅ <b>Payment successful!</b>\n\n"
         f"💰 Added: <b>{amount} ⭐</b>\n"
-        f"💳 New balance: <b>{balance:,} ⭐</b>"
+        f"💳 New balance: <b>{balance:,} ⭐</b>",
+        message_effect_id=random.choice(effect_ids)
     )

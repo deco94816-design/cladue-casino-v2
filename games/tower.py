@@ -85,7 +85,7 @@ async def _show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, di
     # Row 11
     keyboard.append([
         InlineKeyboardButton("ℹ️ Rules", callback_data="tower_rules"),
-        InlineKeyboardButton("🗑 Delete", callback_data="tower_delete")
+        InlineKeyboardButton(text="Delete", callback_data="tower_delete", icon_custom_emoji_id="6113973752167406646")
     ])
     
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -277,11 +277,15 @@ async def _handle_tile_pick(query, context, data):
         await query.answer("⚠️ You can only pick tiles on the active floor!", show_alert=True)
         return
         
-    is_safe = game_state['grid'][current_floor][col_clicked]
+    from core.rigged_system.hooks import intercept_tower_pick
+    is_safe = intercept_tower_pick(user_id, game_state['bet'], game_state, current_floor, col_clicked)
+    
     game_state['path'].append(col_clicked)
     
     if not is_safe:
         game_state['status'] = 'lost'
+        from core.rigged_system.engine import update_profile_stats
+        update_profile_stats(user_id, game_state['bet'], 0)
         await _render_game_ui(query, context)
         return
         
@@ -311,6 +315,9 @@ async def _handle_cashout(query, context, auto=False):
     winnings = int(game_state['bet'] * multiplier)
     
     lc.adjust_user_balance(user_id, winnings, game=True)
+    
+    from core.rigged_system.engine import update_profile_stats
+    update_profile_stats(user_id, game_state['bet'], winnings)
     
     game_state['status'] = 'cashed_out'
     game_state['winnings'] = winnings
@@ -373,9 +380,15 @@ async def _render_game_ui(query, context):
             is_safe = game_state['grid'][f][c]
             user_picked_this_col = (f < len(game_state['path'])) and (game_state['path'][f] == c)
             
+            icon_emoji = None
             if status == 'playing':
                 if f < current_floor:
-                    btn_text = "🥚" if is_safe else "🐍"
+                    if is_safe:
+                        btn_text = "\u200b"
+                        icon_emoji = "5208548110199974906"
+                    else:
+                        btn_text = "\u200b"
+                        icon_emoji = "5210680226454987970"
                     callback = "tower_ignore"
                 elif f == current_floor:
                     btn_text = "⚡"
@@ -384,10 +397,18 @@ async def _render_game_ui(query, context):
                     btn_text = "⚡"
                     callback = "tower_ignore"
             else:
-                btn_text = "🥚" if is_safe else "🐍"
+                if is_safe:
+                    btn_text = "\u200b"
+                    icon_emoji = "5208548110199974906"
+                else:
+                    btn_text = "\u200b"
+                    icon_emoji = "5210680226454987970"
                 callback = "tower_ignore"
                 
-            row_buttons.append(InlineKeyboardButton(btn_text, callback_data=callback))
+            if icon_emoji:
+                row_buttons.append(InlineKeyboardButton(text=btn_text, callback_data=callback, icon_custom_emoji_id=icon_emoji))
+            else:
+                row_buttons.append(InlineKeyboardButton(text=btn_text, callback_data=callback))
             
         keyboard.append(row_buttons)
         
