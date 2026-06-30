@@ -242,22 +242,19 @@ async def handle_claw_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             new_balance = int(lc.get_user_balance(user_id))
             lc.update_game_stats(user_id, 'claw', bet, win_amount, won)
 
-            if won:
-                result_text = (
-                    "✅ <b>WIN</b>\n\n"
-                    f"Selected: {toy_config['emoji']} {selected_toy_multiplier}x\n"
-                    f"Sticker Result: {reward_multiplier}x\n\n"
-                    f"🏆 Won: ⭐{win_amount:,}\n\n"
-                    f"👛 Current Balance: ⭐{new_balance:,}"
-                )
-            else:
-                result_text = (
-                    "❌ <b>LOSE</b>\n\n"
-                    f"Selected: {toy_config['emoji']} {selected_toy_multiplier}x\n"
-                    f"Sticker Result: {reward_multiplier}x\n\n"
-                    f"💸 Lost: ⭐{bet:,}\n\n"
-                    f"👛 Current Balance: ⭐{new_balance:,}"
-                )
+            result_toy_emoji = "❌"
+            for t_key, t_val in TOYS.items():
+                if t_val["multiplier"] == reward_multiplier:
+                    result_toy_emoji = t_val["emoji"]
+                    break
+                    
+            result_text = (
+                "✅ <b>Game finished</b>\n"
+                f"Selected: {toy_config['emoji']} {selected_toy_multiplier}x\n"
+                f"Result: Toy {result_toy_emoji}\n"
+                f"🏆 Winnings: ⭐{win_amount:,}\n"
+                f"👛 Current balance: ⭐{new_balance:,}"
+            )
 
             unique_buttons = _get_unique_buttons(new_balance)
             reply_markup = _build_bet_keyboard(unique_buttons, new_balance)
