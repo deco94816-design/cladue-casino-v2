@@ -57,29 +57,34 @@ async def balance_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
     usd_value = balance * lc.STARS_TO_USD
     
-    text = (
-        "💰 <b>Your Balance</b>\n\n"
-        f"⭐ Stars: <b>{int(balance)}</b> ⭐\n"
-        f"💵 USD: <b>${usd_value:.2f}</b>"
-    )
+    text = f"Your balance: ⭐ <b>{int(balance)}</b> (<b>${usd_value:.2f}</b>)"
     
-    await update.message.reply_html(text)
+    keyboard = [
+        [
+            InlineKeyboardButton(t("btn_deposit_inline", user_id=user_id), callback_data="balance_deposit"),
+            InlineKeyboardButton(t("btn_withdraw_inline", user_id=user_id), url=f"https://t.me/{context.bot.username}?start=withdraw"),
+        ]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    await update.message.reply_html(text, reply_markup=reply_markup)
 
 @handle_errors
 async def deposit_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
+    custom_emoji = "6111820298514864751"
     keyboard = [
         [
-            InlineKeyboardButton("10 ⭐", callback_data="deposit_10"),
-            InlineKeyboardButton("25 ⭐", callback_data="deposit_25"),
+            InlineKeyboardButton("10", callback_data="deposit_10", icon_custom_emoji_id=custom_emoji),
+            InlineKeyboardButton("25", callback_data="deposit_25", icon_custom_emoji_id=custom_emoji),
         ],
         [
-            InlineKeyboardButton("50 ⭐", callback_data="deposit_50"),
-            InlineKeyboardButton("100 ⭐", callback_data="deposit_100"),
+            InlineKeyboardButton("50", callback_data="deposit_50", icon_custom_emoji_id=custom_emoji),
+            InlineKeyboardButton("100", callback_data="deposit_100", icon_custom_emoji_id=custom_emoji),
         ],
         [
-            InlineKeyboardButton("250 ⭐", callback_data="deposit_250"),
-            InlineKeyboardButton("500 ⭐", callback_data="deposit_500"),
+            InlineKeyboardButton("250", callback_data="deposit_250", icon_custom_emoji_id=custom_emoji),
+            InlineKeyboardButton("500", callback_data="deposit_500", icon_custom_emoji_id=custom_emoji),
         ],                [
                     InlineKeyboardButton(t("custom_amount_button", user_id=user_id), callback_data="deposit_custom"),
                 ],

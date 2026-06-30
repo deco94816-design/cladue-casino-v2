@@ -505,7 +505,7 @@ def build_copy_turn_reply_markup(user_id: int, game_emoji: str):
     """Create a one-tap button that copies the game emoji to clipboard."""
     _ = user_id
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"🗒 Click To Copy ({game_emoji})", copy_text=CopyTextButton(game_emoji))]
+        [InlineKeyboardButton("Click To Copy", copy_text=CopyTextButton(game_emoji))]
     ])
 
 
@@ -1178,6 +1178,7 @@ _EMOJI_RE = re.compile(
     "|[\U0001F900-\U0001F9FF]"  # supplemental symbols
     "|[\U0001FA00-\U0001FA6F]"  # chess symbols
     "|[\U0001FA70-\U0001FAFF]"  # symbols extended-A
+    "|[\U00002190-\U000021FF]"  # arrows
     "|[\U00002600-\U000026FF]"  # misc symbols
     "|[\U00002300-\U000023FF]"  # misc technical
     "|[\U0000200D]"             # ZWJ
@@ -1303,7 +1304,7 @@ def apply_global_emoji_replace(text: str) -> str:
 # ── Button style/icon upgrade (Bot API 9.4: icon_custom_emoji_id + style) ──────
 # Three valid style values.  "warning" and "secondary" don't exist in the API;
 # buttons that map to those just get no style tag (default appearance).
-_BTN_DANGER  = {"❌", "✖", "cancel", "close", "reject", "ban", "delete", "remove", "no"}
+_BTN_DANGER  = {"❌", "✖", "close", "reject", "ban", "no"}
 _BTN_SUCCESS = {"✅", "deposit", "confirm", "add", "buy", "pay", "yes", "approve", "accept", "bonus", "redeem", "claim"}
 _BTN_PRIMARY = {"🎲", "🎰", "🎯", "🏆", "🎳", "🏀", "⚽", "🎱", "🎮",
                 "play", "game", "spin", "bet", "start", "leaderboard", "dice",
@@ -1311,49 +1312,60 @@ _BTN_PRIMARY = {"🎲", "🎰", "🎯", "🏆", "🎳", "🏀", "⚽", "🎱", "
                 "slots", "mines", "predict"}
 
 
-def _detect_button_attrs(text: str) -> tuple[str | None, str | None]:
-    """Return (style, icon_custom_emoji_id) for a button label.
-
-    style is one of "primary" | "success" | "danger" | None.
-    icon_custom_emoji_id is the pack ID of the first mapped emoji in the label,
-    or None if none found.
-    """
+def _detect_button_attrs(text: str) -> tuple[str | None, str | None, str | None]:
+    """Return (style, icon_custom_emoji_id, matched_emoji) for a button label."""
     low = text.lower()
 
     style: str | None = None
-    if any(sig in text or sig in low for sig in _BTN_DANGER):
+    
+    def has_kw(kws):
+        for k in kws:
+            if not k.isalpha():
+                if k in low: return True
+            else:
+                if re.search(r'\b' + re.escape(k) + r'\b', low): return True
+        return False
+
+    if has_kw(_BTN_DANGER):
         style = "danger"
-    elif any(sig in text or sig in low for sig in _BTN_SUCCESS):
+    elif has_kw(_BTN_SUCCESS):
         style = "success"
-    elif any(sig in text or sig in low for sig in _BTN_PRIMARY):
+    elif has_kw(_BTN_PRIMARY):
         style = "primary"
 
     # Icon: first emoji in the text that has a pack mapping
     icon_id: str | None = None
+    matched_emoji: str | None = None
     if emoji_map:
         for match in _EMOJI_RE.finditer(text):
             em = match.group()
             if em in emoji_map:
                 icon_id = emoji_map[em]
+                matched_emoji = em
                 break
 
-    return style, icon_id
+    return style, icon_id, matched_emoji
 
 
 def _upgrade_button(btn: InlineKeyboardButton) -> InlineKeyboardButton:
     """Return a copy of btn with style + icon_custom_emoji_id injected via api_kwargs."""
-    style, icon_id = _detect_button_attrs(btn.text)
+    style, icon_id, matched_emoji = _detect_button_attrs(btn.text)
     if not style and not icon_id:
         return btn
+    new_text = btn.text
     extra: dict = {}
     if style:
         extra["style"] = style
     if icon_id:
         extra["icon_custom_emoji_id"] = icon_id
+        if matched_emoji:
+            new_text = new_text.replace(matched_emoji, "").strip()
     existing = dict(btn.api_kwargs) if btn.api_kwargs else {}
     merged = {**extra, **existing}  # existing explicit api_kwargs always win
+    if merged.get("style") == "":
+        del merged["style"]
     return InlineKeyboardButton(
-        text=btn.text,
+        text=new_text if new_text else " ",
         url=btn.url,
         callback_data=btn.callback_data,
         switch_inline_query=btn.switch_inline_query,
@@ -1403,6 +1415,9 @@ class EmojiAwareBot(Bot):
 
     async def edit_message_caption(self, *args, **kwargs):
         return await super().edit_message_caption(*args, **self._patch_kwargs(kwargs))
+
+    async def edit_message_reply_markup(self, *args, **kwargs):
+        return await super().edit_message_reply_markup(*args, **self._patch_kwargs(kwargs))
 
 
 # ==================== /emoji COMMAND & FLOW ====================

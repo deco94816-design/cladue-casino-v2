@@ -247,9 +247,16 @@ async def pvp_timeout_check(context: ContextTypes.DEFAULT_TYPE):
         text = f"{config['emoji']} The game by {creator_link} for ${bet_usd:.2f} was canceled — no one accepted the invitation."
         
         try:
-            await context.bot.edit_message_text(
+            await context.bot.delete_message(
                 chat_id=match['chat_id'],
-                message_id=match['message_id'],
+                message_id=match['message_id']
+            )
+        except:
+            pass
+        
+        try:
+            await context.bot.send_message(
+                chat_id=match['chat_id'],
                 text=text,
                 parse_mode=ParseMode.HTML
             )
@@ -384,26 +391,26 @@ async def resolve_pvp_round(context: ContextTypes.DEFAULT_TYPE, match: dict):
     opponent_link = lc.get_user_link(match['opponent_id'], match['opponent_name'])
     
     if creator_wins:
-        header = f"🏆 {match['creator_name']} wins this round!"
+        header = f"{match['creator_name']} wins this round!"
     elif opponent_wins:
-        header = f"🏆 {match['opponent_name']} wins this round!"
+        header = f"{match['opponent_name']} wins this round!"
     else:
         header = "🤝 It's a tie!"
         
     next_player_name = match['creator_name'] if next_turn == match['creator_id'] else match['opponent_name']
     
     scores_block = (
-        f"Scores:\n"
-        f"👤 {creator_link} • {new_c_score}\n"
-        f"👤 {opponent_link} • {new_o_score}"
+        f"🎲 Score\n\n"
+        f"{creator_link}: {new_c_score} points\n"
+        f"{opponent_link}: {new_o_score} points"
     )
     
     text = (
-        f"{header}\n\n"
         f"{scores_block}\n\n"
-        f"🎮 Waiting for {next_player_name}...\n"
-        f"👉 Next round: {lc.get_user_link(next_turn, next_player_name)}, it's your turn."
+        f"{lc.get_user_link(next_turn, next_player_name)}, your turn!"
     )
+    if header == "🤝 It's a tie!":
+        text = f"{header}\n\n" + text
     
     await context.bot.send_message(
         chat_id=match['chat_id'],

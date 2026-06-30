@@ -131,7 +131,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     menu_keyboard = [
         [
             InlineKeyboardButton(t("btn_deposit", user_id=user_id), callback_data="balance_deposit"),
-            InlineKeyboardButton(t("btn_withdraw", user_id=user_id), callback_data="balance_withdraw"),
+            InlineKeyboardButton(t("btn_withdraw", user_id=user_id), url=f"https://t.me/{context.bot.username}?start=withdraw"),
         ],
         [
             InlineKeyboardButton(t("btn_balance", user_id=user_id), callback_data="back_to_balance"),

@@ -50,7 +50,7 @@ def t(key, **kwargs):
             "available_commands": "📋 <b>Available Commands</b>\n\n<b>Basic Commands:</b>\n• /start - Start the bot\n• /help - Show help information\n• /cancel - Cancel current operation\n\n<b>Balance & Money:</b>\n• /balance or /bal - Check your balance\n• /deposit or /depo - Deposit stars\n• /withdraw - Withdraw stars to TON wallet\n\n<b>Games:</b>\n• /play - Start playing games\n\n<b>Profile & Stats:</b>\n• /profile - View your profile\n• /levels - View your level and progress\n• /history - View your game history\n• /leaderboard - View top players\n\n<b>Rewards:</b>\n• /weekly - Claim weekly bonus (Saturdays only)\n• /referral or /ref - View referral information\n\n<b>Social:</b>\n• /tip [amount] - Send stars to another user\n\n<b>Support:</b>\n• /support - Get help or create a support ticket\n\n💡 <b>Tip:</b> Use /help for more information about any command.",
             
             # Balance
-            "your_balance": "💰 <b>Your Balance</b>{admin_note}\n\n⭐ Stars: <b>{balance:,} ⭐</b>\n💵 USD: <b>${balance_usd:.2f}</b>",
+            "your_balance": "Your balance: ⭐ <b>{balance:,}</b> (<b>${balance_usd:.2f}</b>){admin_note}",
             "deposit_button": "💳 Deposit",
             "withdraw_button": "💎 Withdraw",
             

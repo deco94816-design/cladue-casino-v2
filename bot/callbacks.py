@@ -51,6 +51,12 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await tower.handle_tower_callback(update, context)
         return
 
+    if data.startswith("cashout_"):
+        game_type = data[len("cashout_"):]
+        from games.dice.handlers import handle_cashout
+        await handle_cashout(update, context, game_type)
+        return
+
     if data.startswith("deposit_"):
         if data == "deposit_custom":
             await query.answer()
@@ -248,7 +254,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         # Handle bonus menu navigation
-        if data == "close_history":
+        if data in ("close_history", "delete_message"):
             try:
                 await query.message.delete()
             except:
@@ -804,20 +810,24 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         # Handle balance inline buttons
         if data == "balance_deposit":
+            custom_emoji = "6111820298514864751"
             keyboard = [
                 [
-                    InlineKeyboardButton("10 ⭐", callback_data="deposit_10"),
-                    InlineKeyboardButton("25 ⭐", callback_data="deposit_25"),
+                    InlineKeyboardButton("10", callback_data="deposit_10", icon_custom_emoji_id=custom_emoji),
+                    InlineKeyboardButton("25", callback_data="deposit_25", icon_custom_emoji_id=custom_emoji),
                 ],
                 [
-                    InlineKeyboardButton("50 ⭐", callback_data="deposit_50"),
-                    InlineKeyboardButton("100 ⭐", callback_data="deposit_100"),
+                    InlineKeyboardButton("50", callback_data="deposit_50", icon_custom_emoji_id=custom_emoji),
+                    InlineKeyboardButton("100", callback_data="deposit_100", icon_custom_emoji_id=custom_emoji),
                 ],
                 [
-                    InlineKeyboardButton("250 ⭐", callback_data="deposit_250"),
-                    InlineKeyboardButton("500 ⭐", callback_data="deposit_500"),
+                    InlineKeyboardButton("250", callback_data="deposit_250", icon_custom_emoji_id=custom_emoji),
+                    InlineKeyboardButton("500", callback_data="deposit_500", icon_custom_emoji_id=custom_emoji),
                 ],                [
                     InlineKeyboardButton(t("custom_amount_button", user_id=user_id), callback_data="deposit_custom"),
+                ],
+                [
+                    InlineKeyboardButton(t("crypto_deposit_button", user_id=user_id), callback_data="crypto_deposit"),
                 ],
                 [
                     InlineKeyboardButton(t("back_button", user_id=user_id), callback_data="back_to_balance"),
@@ -966,7 +976,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             menu_kb = [
                 [
                     InlineKeyboardButton(t("btn_deposit", user_id=user_id), callback_data="balance_deposit"),
-                    InlineKeyboardButton(t("btn_withdraw", user_id=user_id), callback_data="balance_withdraw"),
+                    InlineKeyboardButton(t("btn_withdraw", user_id=user_id), url=f"https://t.me/{context.bot.username}?start=withdraw"),
                 ],
                 [
                     InlineKeyboardButton(t("btn_balance", user_id=user_id), callback_data="back_to_balance"),
@@ -992,7 +1002,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             keyboard = [
                 [
                     InlineKeyboardButton(t("btn_deposit_inline", user_id=user_id), callback_data="balance_deposit"),
-                    InlineKeyboardButton(t("btn_withdraw_inline", user_id=user_id), callback_data="balance_withdraw"),
+                    InlineKeyboardButton(t("btn_withdraw_inline", user_id=user_id), url=f"https://t.me/{context.bot.username}?start=withdraw"),
                 ],
                 [
                     InlineKeyboardButton(t("back_button", user_id=user_id), callback_data="back_to_menu"),
@@ -1001,9 +1011,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup = InlineKeyboardMarkup(keyboard)
 
             sent_balance = await query.edit_message_text(
-                f"💰 <b>Your Balance</b>{admin_note}\n\n"
-                f"⭐ Stars: <b>{balance:,} ⭐</b>\n"
-                f"💵 USD: <b>${balance_usd:.2f}</b>",
+                f"Your balance: ⭐ <b>{balance:,}</b> (<b>${balance_usd:.2f}</b>){admin_note}",
                 reply_markup=reply_markup,
                 parse_mode=ParseMode.HTML
             )
@@ -1287,6 +1295,30 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 parse_mode=ParseMode.HTML
             )
             register_menu_owner(sent_mode, user_id)
+            return
+        # Back to mode selection callback
+        if data.startswith("back_to_mode_"):
+            game_type = data.replace("back_to_mode_", "")
+            
+            if game_type not in GAME_CONFIG:
+                await query.answer(t("err_unknown_game", user_id=user_id), show_alert=True)
+                return
+            
+            keyboard = [
+                [InlineKeyboardButton(t("mode_normal", user_id=user_id), callback_data=f"mode_normal_{game_type}")],
+                [InlineKeyboardButton(t("mode_double", user_id=user_id), callback_data=f"mode_double_{game_type}")],
+                [InlineKeyboardButton(t("mode_crazy", user_id=user_id), callback_data=f"mode_crazy_{game_type}")],
+                [InlineKeyboardButton(t("cancel_game", user_id=user_id), callback_data=f"cancel_{game_type}")]
+            ]
+            reply_markup = InlineKeyboardMarkup(keyboard)
+            await query.edit_message_text(
+                "🎲 <b>Select game mode</b>\n\n"
+                "<i>• Normal mode: Highest value wins\n"
+                "• Crazy mode: Lowest value wins\n"
+                "• Double mode: 2 emojis are rolled in 1 round</i>",
+                reply_markup=reply_markup,
+                parse_mode=ParseMode.HTML
+            )
             return
         
         # Points selection callback
@@ -1719,7 +1751,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.edit_message_text(
                 f"💸 <b>{display_name} cashed out!</b>\n\n"
                 f"<b>Scores:</b>\n"
-                f"👤 Bot • <b>{b_score}</b>\n"
+                f"🤖 Librate Game • <b>{b_score}</b>\n"
                 f"👤 {user_link} • <b>{p_score}</b>\n\n"
                 f"💸 <b>{display_name}</b> cashes out and receives <b>${cashout_usd:.2f}</b>\n\n"
                 f"💰 Balance: <b>{balance:,} ⭐</b>",

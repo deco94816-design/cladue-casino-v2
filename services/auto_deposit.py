@@ -25,7 +25,7 @@ import threading
 import aiohttp
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, Update, CopyTextButton
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -55,21 +55,21 @@ DEPOSIT_MIN_USD  = 0.10
 
 # Add / remove coins freely — coin + network must match OxaPay's nomenclature
 COINS: dict[str, dict] = {
-    "BTC":   {"name": "₿ Bitcoin",      "networks": {"Bitcoin": "Bitcoin"}},
-    "ETH":   {"name": "♦️ Ethereum",     "networks": {"Ethereum (ERC20)": "Ethereum", "BSC (BEP20)": "BSC", "Base": "Base"}},
-    "USDT":  {"name": "₮ USDT",          "networks": {"Tron (TRC20)": "Tron", "BSC (BEP20)": "BSC", "Ethereum (ERC20)": "Ethereum", "Polygon": "Polygon", "Solana": "Solana", "TON": "The Open Network"}},
-    "USDC":  {"name": "💲 USDC",          "networks": {"BSC (BEP20)": "BSC", "Ethereum (ERC20)": "Ethereum", "Solana": "Solana", "Base": "Base"}},
-    "LTC":   {"name": "Ł Litecoin",      "networks": {"Litecoin": "Litecoin"}},
-    "SOL":   {"name": "◎ Solana",        "networks": {"Solana": "Solana"}},
-    "BNB":   {"name": "🔶 BNB",           "networks": {"BSC (BEP20)": "BSC"}},
-    "TRX":   {"name": "♦️ Tron",          "networks": {"Tron (TRC20)": "Tron"}},
-    "XMR":   {"name": "ɱ Monero",        "networks": {"Monero": "Monero"}},
-    "DAI":   {"name": "🟡 DAI",           "networks": {"Ethereum (ERC20)": "Ethereum", "Polygon": "Polygon"}},
-    "DOGE":  {"name": "🐶 Dogecoin",      "networks": {"Dogecoin": "Dogecoin"}},
-    "SHIB":  {"name": "🐕 Shiba Inu",     "networks": {"Ethereum (ERC20)": "Ethereum", "BSC (BEP20)": "BSC"}},
-    "BCH":   {"name": "₿ Bitcoin Cash",  "networks": {"Bitcoin Cash": "BitcoinCash"}},
-    "POL":   {"name": "♾ Polygon",       "networks": {"Polygon": "Polygon"}},
-    "TON":   {"name": "💎 Toncoin",       "networks": {"TON": "The Open Network"}},
+    "BTC":   {"name": "₿ Bitcoin",      "icon_id": "6111578491856099942", "networks": {"Bitcoin": "Bitcoin"}},
+    "ETH":   {"name": "♦️ Ethereum",     "icon_id": "6113712463536987709", "networks": {"Ethereum (ERC20)": "Ethereum", "BSC (BEP20)": "BSC", "Base": "Base"}},
+    "USDT":  {"name": "₮ USDT",          "icon_id": "6113808159703309395", "networks": {"Tron (TRC20)": "Tron", "BSC (BEP20)": "BSC", "Ethereum (ERC20)": "Ethereum", "Polygon": "Polygon", "Solana": "Solana", "TON": "The Open Network"}},
+    "USDC":  {"name": "💲 USDC",          "icon_id": "6111647864167865927", "networks": {"BSC (BEP20)": "BSC", "Ethereum (ERC20)": "Ethereum", "Solana": "Solana", "Base": "Base"}},
+    "LTC":   {"name": "Ł Litecoin",      "icon_id": "5242585966538932843", "networks": {"Litecoin": "Litecoin"}},
+    "SOL":   {"name": "◎ Solana",        "icon_id": "5240212838194104761", "networks": {"Solana": "Solana"}},
+    "BNB":   {"name": "🔶 BNB",           "icon_id": "5249269678680852956", "networks": {"BSC (BEP20)": "BSC"}},
+    "TRX":   {"name": "♦️ Tron",          "icon_id": "5240137306899235534", "networks": {"Tron (TRC20)": "Tron"}},
+    "XMR":   {"name": "ɱ Monero",        "icon_id": "5242411749780504286", "networks": {"Monero": "Monero"}},
+    "DAI":   {"name": "🟡 DAI",           "icon_id": "5242445430914039744", "networks": {"Ethereum (ERC20)": "Ethereum", "Polygon": "Polygon"}},
+    "DOGE":  {"name": "🐶 Dogecoin",      "icon_id": "5247063603088999030", "networks": {"Dogecoin": "Dogecoin"}},
+    "SHIB":  {"name": "🐕 Shiba Inu",     "icon_id": "5240440647554450637", "networks": {"Ethereum (ERC20)": "Ethereum", "BSC (BEP20)": "BSC"}},
+    "BCH":   {"name": "₿ Bitcoin Cash",  "icon_id": "5240233630130784534", "networks": {"Bitcoin Cash": "BitcoinCash"}},
+    "POL":   {"name": "♾ Polygon",       "icon_id": "5240232917166213676", "networks": {"Polygon": "Polygon"}},
+    "TON":   {"name": "💎 Gram (prev. Toncoin)", "icon_id": "5280908091410389246", "networks": {"TON": "The Open Network"}},
 }
 
 
@@ -104,7 +104,10 @@ def _coin_keyboard() -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     row:  list[InlineKeyboardButton]       = []
     for code, info in COINS.items():
-        row.append(InlineKeyboardButton(text=info["name"], callback_data=f"dep_{code}"))
+        text = info["name"]
+        if info.get("icon_id"):
+            text = text.split(" ", 1)[-1] if " " in text else text
+        row.append(InlineKeyboardButton(text=text, callback_data=f"dep_{code}", icon_custom_emoji_id=info.get("icon_id")))
         if len(row) == 2:
             rows.append(row)
             row = []
@@ -189,7 +192,11 @@ async def cb_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             f"💎 To top up your balance, send the desired amount to the specified address WITH the Memo.\n"
             f"ℹ️ Minimum deposit amount is {DEPOSIT_MIN_USD}$"
         )
-        await query.edit_message_text(text=caption, parse_mode="HTML")
+        markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton(text="Copy", copy_text=CopyTextButton(text=MASTER_TON_WALLET))],
+            [InlineKeyboardButton(text="🗑 Delete", callback_data="delete_message", api_kwargs={"style": ""})]
+        ])
+        await query.edit_message_text(text=caption, parse_mode="HTML", reply_markup=markup)
         return
 
     # Use 'code' instead of info["coin"] since 'code' maps exactly to the coin symbol, e.g., "BTC"
@@ -273,9 +280,14 @@ async def cb_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         f"ℹ️ Minimum deposit amount is {req_amount}$"
     )
     
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton(text="Copy", copy_text=CopyTextButton(text=res['address']))],
+        [InlineKeyboardButton(text="🗑 Delete", callback_data="delete_message", api_kwargs={"style": ""})]
+    ])
     await query.edit_message_text(
         text       = caption,
         parse_mode = "HTML",
+        reply_markup = markup,
     )
 
 

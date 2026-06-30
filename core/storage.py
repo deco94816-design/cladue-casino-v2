@@ -349,19 +349,20 @@ class Database:
     def _ensure_user(self, conn: sqlite3.Connection, user_id: int) -> None:
         conn.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (user_id,))
 
-    def get_user_balance(self, user_id: int) -> float:
+    def get_user_balance(self, user_id: int):
         with self._lock:
             conn = self.get_db_connection()
             self._ensure_user(conn, user_id)
             r = conn.execute("SELECT balance FROM users WHERE user_id=?", (user_id,)).fetchone()
-            return float(r[0] or 0)
+            bal = round(float(r[0] or 0), 2)
+            return int(bal) if bal.is_integer() else bal
 
     def set_user_balance(self, user_id: int, amount: float) -> None:
         with self._lock:
             conn = self.get_db_connection()
             self._ensure_user(conn, user_id)
             conn.execute(
-                "UPDATE users SET balance=? WHERE user_id=?", (float(amount), user_id)
+                "UPDATE users SET balance=? WHERE user_id=?", (round(float(amount), 2), user_id)
             )
             conn.commit()
 
@@ -370,7 +371,7 @@ class Database:
             conn = self.get_db_connection()
             self._ensure_user(conn, user_id)
             conn.execute(
-                "UPDATE users SET balance = balance + ? WHERE user_id=?",
+                "UPDATE users SET balance = ROUND(balance + ?, 2) WHERE user_id=?",
                 (float(delta), user_id),
             )
             conn.commit()
