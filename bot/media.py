@@ -13,6 +13,7 @@ from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, Forbidden
 
+import bot.support_manual as support_manual
 import librate_casino as lc
 from librate_casino import (
     logger, translate_text, handle_errors, is_admin, save_data,
@@ -25,44 +26,14 @@ async def handle_video_message(update: Update, context: ContextTypes.DEFAULT_TYP
     """Handle video upload from admin for withdraw feature and support ticket submissions"""
     user_id = update.effective_user.id
     
-    # Check if user has a support ticket waiting for video/mp3
-    ticket_id = context.user_data.get('support_waiting_video_ticket_id')
-    if ticket_id:
-        # Find the ticket
-        user_ticket_list = lc.user_tickets.get(user_id, [])
-        ticket = None
-        for t in user_ticket_list:
-            if t.get('ticket_id') == ticket_id and t.get('waiting_for_video'):
-                ticket = t
-                break
-        
-        if ticket:
-            # Get video/audio/document from message
-            video = update.message.video or update.message.animation or update.message.document
-            audio = update.message.audio
-            
-            # Check if it's a video, audio (mp3), or document
-            if video or audio:
-                # Mark ticket as video received
-                ticket['waiting_for_video'] = False
-                ticket['video_received'] = True
-                save_data()
-                
-                # Clear the context flag
-                context.user_data.pop('support_waiting_video_ticket_id', None)
-                
-                # Get withdrawal_id for the confirmation message
-                withdrawal_id = ticket.get('withdrawal_id')
-                
-                if withdrawal_id:
-                    await update.message.reply_text(
-                        translate_text(f"Your message has been sent to the support team. We will get back to you shortly. The ticket is linked to exchange #{withdrawal_id}.", user_id=user_id)
-                    )
-                else:
-                    await update.message.reply_text(
-                        translate_text(f"Your message has been sent to the support team. We will get back to you shortly.", user_id=user_id)
-                    )
-                return
+    if await support_manual.handle_admin_reply(update, context):
+        return
+
+    if await support_manual.forward_to_admin(update, context):
+        return
+    
+    # Get video from message (can be video or animation/GIF)
+    video = update.message.video or update.message.animation or update.message.document
     
     # Only process if admin is waiting to set video
     if not context.user_data.get('waiting_for_video'):
@@ -70,9 +41,6 @@ async def handle_video_message(update: Update, context: ContextTypes.DEFAULT_TYP
     
     if not is_admin(user_id):
         return
-    
-    # Get video from message (can be video or animation/GIF)
-    video = update.message.video or update.message.animation or update.message.document
     
     if not video:
         await update.message.reply_html(

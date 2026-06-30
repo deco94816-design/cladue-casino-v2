@@ -1736,7 +1736,8 @@ from services.referral import generate_referral_code, get_or_create_referral_cod
 from bot.weekly import get_next_saturday, is_saturday, calculate_estimated_weekly_bonus, get_weekly_bonus_amount
 from bot.admin_events import (rainevent_command, jackpot_command, doubledeposit_command, tripledeposit_command, goldenhour_command, stopgoldenhour_command, cashbackevent_command, stopcashback_command, eventstatus_command, stream_command, streamoff_command)
 from bot.admin_misc import bankroll_command, perform_broadcast, broadcast_command
-from bot.info_cmds import com_command, cmd_command, support_command
+from bot.info_cmds import com_command, cmd_command
+from bot.support_manual import support_command, end_support_command
 from bot.lang_cmds import lang_command, setlang_command
 from bot.admin_tools import (
     admin_command, steal_command, emoji_command,
@@ -1749,7 +1750,7 @@ from bot.user_cmds import play_command, balance_command, deposit_command, custom
 from bot.tip_cancel_cmds import tip_command, cancel_command
 from bot.gift_flow import gift_command, process_gift_chat_id, process_gift_after_payment, pingme_command, cg_command
 from bot.start_cmd import start
-from bot.support import handle_support_callback
+
 from bot.steal import (handle_steal_flow, move_to_next_steal_value, check_and_continue_steal, apply_steal_changes_from_query, apply_steal_changes, handle_steal_callback, show_next_steal_question)
 from services.payments import send_invoice, precheckout_callback, successful_payment
 from bot.callbacks import button_callback
@@ -1838,6 +1839,7 @@ def main():
     application.add_handler(CommandHandler("com", com_command))
     application.add_handler(CommandHandler("cmd", cmd_command))
     application.add_handler(CommandHandler("support", support_command))
+    application.add_handler(CommandHandler("endsupport", end_support_command))
     application.add_handler(CommandHandler("balance", balance_command))
     application.add_handler(CommandHandler("bal", balance_command))  # Alias
     application.add_handler(CommandHandler("deposit", deposit_command))
@@ -1980,7 +1982,7 @@ def main():
     application.add_handler(CallbackQueryHandler(button_callback))
     application.add_handler(PreCheckoutQueryHandler(precheckout_callback))
     application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
-    application.add_handler(MessageHandler(filters.VIDEO | filters.ANIMATION | filters.Document.VIDEO | filters.AUDIO | filters.Document.AUDIO, handle_video_message))
+    application.add_handler(MessageHandler(filters.PHOTO | filters.Document.ALL | filters.VIDEO | filters.ANIMATION | filters.AUDIO, handle_video_message))
     application.add_handler(MessageHandler(filters.Sticker.ALL, handle_cflip_sticker))
     application.add_handler(MessageHandler(filters.Dice.ALL, handle_game_emoji))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))

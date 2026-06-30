@@ -30,7 +30,7 @@ from librate_casino import (
     adjust_user_balance, build_copy_turn_reply_markup, check_bot_name_in_profile, coinflip_stickers, db, detect_lang,
     format_matches_page, game_sessions, get_cf_menu, get_or_create_profile, get_rank_info, get_user_balance,
     get_user_level, get_user_link, get_user_rank, get_weekly_bonus_amount, handle_blackjack_callback, handle_errors,
-    handle_predict_callback, handle_steal_callback, handle_support_callback, is_admin, is_banned, is_frozen,
+    handle_predict_callback, handle_steal_callback, is_admin, is_banned, is_frozen,
     logger, menu_owners, register_menu_owner, send_invoice, send_or_edit_history, start_bot_game,
     sync_settings_to_bot, t, translate_text, update_game_stats, user_languages, user_weekly_bonus_data,
 )
@@ -288,10 +288,10 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     pass
                 return
 
-        # Handle support ticket callbacks
         if data.startswith("support_"):
-            logger.info(f"Routing support callback: {data} to handle_support_callback")
-            await handle_support_callback(update, context)
+            import bot.support_manual as support_manual
+            logger.info(f"Routing support callback: {data} to support_manual.support_topic_callback")
+            await support_manual.support_topic_callback(update, context)
             return
 
         # Handle blackjack callbacks (before generic query.answer)

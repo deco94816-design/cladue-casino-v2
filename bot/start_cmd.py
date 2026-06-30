@@ -47,6 +47,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # Redirect to withdraw command
             await withdraw_command(update, context)
             return
+        elif start_param == "support":
+            # Redirect to support command
+            await support_command(update, context)
+            return
         elif start_param == "deposit":
             # Redirect to deposit command
             await deposit_command(update, context)

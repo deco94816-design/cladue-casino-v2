@@ -13,6 +13,7 @@ NameError. Re-imported last so all delegated flow handlers are on lc.
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice
 from telegram.ext import ContextTypes
 
+import bot.support_manual as support_manual
 import games.claw as claw
 
 import librate_casino as lc
@@ -48,6 +49,14 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     if not message:
         return
     text = (message.text or "").strip()
+
+    # Check if it's an admin replying to a support ticket
+    if await support_manual.handle_admin_reply(update, context):
+        return
+
+    # Route to manual support assistant if active
+    if await support_manual.forward_to_admin(update, context):
+        return
     
     # Check claw sticker admin input
     import games.claw as claw
