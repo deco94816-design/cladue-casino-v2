@@ -454,6 +454,44 @@ def is_frozen(user_id):
 def get_user_balance(user_id):
     return wallet.get_user_balance(user_id)
 
+def parse_bet_arg(args, balance):
+    """
+    Parses a bet argument ('all', 'half', or integer).
+    Returns (bet_amount, error_msg).
+    If no args provided, returns (None, None).
+    """
+    if not args or len(args) == 0:
+        return None, None
+    arg = args[0].lower()
+    if arg == 'all':
+        bet_amount = int(balance)
+    elif arg == 'half':
+        bet_amount = int(balance / 2)
+    else:
+        try:
+            bet_amount = int(arg)
+        except ValueError:
+            return None, "❌ Invalid bet amount! Use a number, 'all', or 'half'."
+            
+    if bet_amount < 1:
+        return None, "❌ Bet amount must be at least 1 ⭐"
+        
+    return bet_amount, None
+
+class MockCallbackQuery:
+    def __init__(self, update):
+        self.message = update.message
+        self.from_user = update.effective_user
+        self.data = ""
+        
+    async def answer(self, text, show_alert=False):
+        await self.message.reply_html(text)
+        
+    async def edit_message_text(self, text, reply_markup=None, parse_mode=None):
+        sent = await self.message.reply_html(text, reply_markup=reply_markup)
+        from librate_casino import register_menu_owner
+        register_menu_owner(sent, self.from_user.id)
+        return sent
 
 # ==================== TRANSLATION SYSTEM ====================
 

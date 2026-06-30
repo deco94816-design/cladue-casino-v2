@@ -81,25 +81,23 @@ async def emoji_game_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
     user_id = update.effective_user.id
     balance = lc.get_user_balance(user_id)
     
-    bet_text = " ".join(context.args) if context.args else None
-    
-    if bet_text:
-        try:
-            parsed = float(bet_text)
-            if parsed > 0:
-                bet = parsed
-                if bet < 1.0: bet = 1.0
-                if bet > balance:
-                    await update.message.reply_html("❌ Insufficient balance!")
-                    return
-                lc.game_sessions[user_id] = {"game": "emoji", "bet": bet, "multiplier": 2}
-                text = get_emoji_panel_text(balance, bet)
-                markup = get_emoji_keyboard(2)
-                msg = await update.message.reply_html(text, reply_markup=markup)
-                lc.register_menu_owner(msg, user_id)
-                return
-        except ValueError:
-            pass
+    bet_amount, error_msg = lc.parse_bet_arg(context.args, balance)
+    if error_msg:
+        await update.message.reply_html(lc.translate_text(error_msg, user_id=user_id))
+        return
+        
+    if bet_amount is not None:
+        if bet_amount < 1.0:
+            bet_amount = 1.0
+        if bet_amount > balance and not lc.is_admin(user_id):
+            await update.message.reply_html("❌ Insufficient balance!")
+            return
+        lc.game_sessions[user_id] = {"game": "emoji", "bet": bet_amount, "multiplier": 2}
+        text = get_emoji_panel_text(balance, bet_amount)
+        markup = get_emoji_keyboard(2)
+        msg = await update.message.reply_html(text, reply_markup=markup)
+        lc.register_menu_owner(msg, user_id)
+        return
 
     # No args or invalid args: show bet selection
     lc.game_sessions[user_id] = {"game": "emoji", "bet": 1.0, "multiplier": 2}

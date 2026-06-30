@@ -305,12 +305,40 @@ async def raul_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     balance_stars = int(lc.get_user_balance(user_id))
+    
+    bet_amount, error_msg = lc.parse_bet_arg(context.args, balance_stars)
+    if error_msg:
+        await update.message.reply_html(lc.translate_text(error_msg, user_id=user_id))
+        return
+        
+    if bet_amount is not None:
+        if bet_amount > balance_stars and not lc.is_admin(user_id):
+            await update.message.reply_html(f"❌ Insufficient balance! You have {balance_stars:,} ⭐")
+            return
+            
+        selection = "Red"
+        multiplier = get_multiplier(selection)
+        
+        keyboard = build_number_grid_keyboard(bet_amount, selection)
+        
+        text = (
+            "🎰 <b>Roulette</b>\n\n"
+            f"Selected: <b>{format_selection_label(selection)}</b>\n"
+            f"Potential Payout: <b>x{multiplier}</b>\n\n"
+            f"Bet: ⭐{bet_amount:,}\n\n"
+            f"⭐ Current Balance: {balance_stars:,}"
+        )
+        sent = await update.message.reply_html(text, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+        lc.register_menu_owner(sent, user_id)
+        return
+
     balance_usd = balance_stars * lc.STARS_TO_USD
     
     text = build_step1_text(balance_usd)
     keyboard = build_bet_amount_keyboard(balance_stars)
     
-    await update.message.reply_html(text, reply_markup=keyboard)
+    sent = await update.message.reply_html(text, reply_markup=keyboard)
+    lc.register_menu_owner(sent, user_id)
 
 @lc.handle_errors
 async def raulad_command(update: Update, context: ContextTypes.DEFAULT_TYPE):

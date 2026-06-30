@@ -64,23 +64,20 @@ async def hilo_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     balance = lc.get_user_balance(user_id)
     username = lc.get_user_link(user_id, update.effective_user.first_name)
     
-    bet_text = " ".join(context.args) if context.args else None
-    
-    if bet_text:
-        try:
-            parsed = float(bet_text)
-            if parsed > 0:
-                bet = parsed
-                if bet < 10.0:
-                    await update.message.reply_html("❌ Minimum bet is ⭐10.")
-                    return
-                if bet > balance:
-                    await update.message.reply_html("❌ Insufficient balance!")
-                    return
-                await start_hilo_game(context, update.message.chat_id, user_id, bet)
-                return
-        except ValueError:
-            pass
+    bet_amount, error_msg = lc.parse_bet_arg(context.args, balance)
+    if error_msg:
+        await update.message.reply_html(lc.translate_text(error_msg, user_id=user_id))
+        return
+        
+    if bet_amount is not None:
+        if bet_amount < 10.0:
+            await update.message.reply_html("❌ Minimum bet is ⭐10.")
+            return
+        if bet_amount > balance and not lc.is_admin(user_id):
+            await update.message.reply_html("❌ Insufficient balance!")
+            return
+        await start_hilo_game(context, update.message.chat_id, user_id, bet_amount)
+        return
 
     markup = get_hilo_bet_keyboard(balance)
     text = (
