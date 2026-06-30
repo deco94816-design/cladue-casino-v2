@@ -435,3 +435,114 @@ async def user_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "❌ <b>An error occurred while displaying user list.</b>\n\n"
             "Please try again later."
         )
+
+
+
+@handle_errors
+async def withdrawals_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if not is_admin(user_id):
+        await update.message.reply_html(translate_text("❌ You are not authorized", user_id=user_id))
+        return
+        
+    pending = lc.db.get_pending_withdrawals()
+    if not pending:
+        await update.message.reply_html("✅ No pending withdrawals.")
+        return
+        
+    text = "📋 <b>Pending Withdrawals</b>\n\n"
+    for wd in pending[:20]: # show first 20
+        text += f"ID: <code>{wd['id']}</code> | User: <code>{wd['user_id']}</code> | {wd['amount']} ⭐ | {wd['currency'].upper()} -> <code>{wd['destination']}</code>\n"
+        
+    text += "\nApprove: <code>/approve_wd &lt;id&gt;</code>\nReject: <code>/reject_wd &lt;id&gt; &lt;reason&gt;</code>"
+    await update.message.reply_html(text)
+
+@handle_errors
+async def approve_wd_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if not is_admin(user_id):
+        return
+        
+    if not context.args:
+        await update.message.reply_html("ℹ️ Usage: <code>/approve_wd &lt;id&gt;</code>")
+        return
+        
+    try:
+        wd_id = int(context.args[0])
+    except ValueError:
+        return
+        
+    lc.db.update_withdrawal_status(wd_id, "paid")
+    await update.message.reply_html(f"✅ Withdrawal #{wd_id} marked as paid.")
+
+@handle_errors
+async def reject_wd_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if not is_admin(user_id):
+        return
+        
+    if not context.args:
+        await update.message.reply_html("ℹ️ Usage: <code>/reject_wd &lt;id&gt; &lt;reason&gt;</code>")
+        return
+        
+    try:
+        wd_id = int(context.args[0])
+    except ValueError:
+        return
+        
+    reason = " ".join(context.args[1:]) if len(context.args) > 1 else "No reason provided"
+    
+    conn = lc.db.get_db_connection()
+    wd = conn.execute("SELECT user_id, amount, status FROM withdrawals WHERE id = ?", (wd_id,)).fetchone()
+    if not wd:
+        await update.message.reply_html("❌ Withdrawal not found.")
+        return
+        
+    if wd[2] != 'pending':
+        await update.message.reply_html("❌ Withdrawal is not pending.")
+        return
+        
+    target_user_id, amount = wd[0], wd[1]
+    
+    lc.adjust_user_balance(target_user_id, amount)
+    lc.db.update_withdrawal_status(wd_id, "rejected")
+    
+    await update.message.reply_html(f"✅ Withdrawal #{wd_id} rejected and {amount} ⭐ refunded to user <code>{target_user_id}</code>.")
+    
+    try:
+        await context.bot.send_message(
+            chat_id=target_user_id,
+            text=f"❌ <b>Withdrawal Rejected</b>\n\nYour withdrawal request for {amount} ⭐ has been rejected.\nReason: {reason}\n\nThe stars have been refunded to your balance.",
+            parse_mode="HTML"
+        )
+    except Exception:
+        pass
+
+@handle_errors
+async def wd_command(update, context):
+    user_id = update.effective_user.id
+    if not is_admin(user_id):
+        await update.message.reply_html("❌ Admin only.")
+        return
+    
+    if context.args:
+        try:
+            amount = int(context.args[0])
+            if amount < 1:
+                await update.message.reply_html("❌ Minimum withdrawal must be at least 1 ⭐")
+                return
+            lc.MIN_WITHDRAWAL = amount
+            await update.message.reply_html(
+                f"✅ <b>Minimum withdrawal updated!</b>\n\n"
+                f"💰 New minimum: <b>{lc.MIN_WITHDRAWAL} ⭐</b>"
+            )
+        except ValueError:
+            await update.message.reply_html("❌ Invalid amount format.")
+        return
+
+    context.user_data['waiting_for_min_withdrawal'] = True
+    await update.message.reply_html(
+        "⚙️ <b>Set Minimum Withdrawal</b>\n\n"
+        f"Current minimum: {lc.MIN_WITHDRAWAL} ⭐\n"
+        "Send the new minimum amount (integer):"
+    )

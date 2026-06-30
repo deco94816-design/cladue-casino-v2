@@ -18,7 +18,7 @@ import librate_casino as lc
 from librate_casino import (
     db, logger, t, handle_errors, is_admin, is_banned, save_data,
     get_user_balance, get_or_create_profile, detect_lang, register_menu_owner,
-    user_languages, deposit_command, support_command,
+    user_languages, deposit_command, support_command, withdraw_command
 )
 
 

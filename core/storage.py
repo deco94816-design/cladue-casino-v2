@@ -162,6 +162,15 @@ class Database:
                 credited INTEGER NOT NULL DEFAULT 0,
                 created TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS withdrawals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                amount REAL NOT NULL,
+                currency TEXT NOT NULL,
+                destination TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS pvp_matches (
                 match_id TEXT PRIMARY KEY,
                 game_type TEXT NOT NULL,
@@ -727,6 +736,29 @@ class Database:
             conn = self.get_db_connection()
             cur = conn.execute("SELECT track_id, user_id, address, currency, amount_usd, status, pay_amount, credited, created FROM deposits WHERE status IN ('pending', 'confirming')")
             return [dict(r) for r in cur.fetchall()]
+
+    # --- withdrawals ---
+    def create_withdrawal(self, user_id: int, amount: float, currency: str, destination: str) -> None:
+        with self._lock:
+            conn = self.get_db_connection()
+            created = datetime.utcnow().isoformat()
+            conn.execute(
+                "INSERT INTO withdrawals (user_id, amount, currency, destination, status, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id, amount, currency, destination, 'pending', created)
+            )
+            conn.commit()
+
+    def get_pending_withdrawals(self) -> list[dict]:
+        with self._lock:
+            conn = self.get_db_connection()
+            cur = conn.execute("SELECT id, user_id, amount, currency, destination, status, created_at FROM withdrawals WHERE status = 'pending'")
+            return [dict(r) for r in cur.fetchall()]
+
+    def update_withdrawal_status(self, wd_id: int, status: str) -> None:
+        with self._lock:
+            conn = self.get_db_connection()
+            conn.execute("UPDATE withdrawals SET status = ? WHERE id = ?", (status, wd_id))
+            conn.commit()
 
     def deposit_already_credited(self, track_id: str) -> bool:
         with self._lock:

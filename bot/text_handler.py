@@ -403,7 +403,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 balance = get_user_balance(user_id)
                 
                 if amount < lc.MIN_WITHDRAWAL:
-                    await update.message.reply_html(t("min_withdrawal_msg", user_id=user_id, min=lc.MIN_WITHDRAWAL))
+                    await update.message.reply_html(f"❌ Minimum withdrawal is {lc.MIN_WITHDRAWAL} ⭐")
                     return
                 
                 if amount > balance:
@@ -418,14 +418,14 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 context.user_data['withdraw_amount_usd'] = None
                 context.user_data['withdraw_state'] = 'waiting_address'
                 
-                ton_amount = round(amount * STARS_TO_TON, 8)
+                ton_price = await lc.get_ton_price_usd()
+                stars_to_usd = lc.STARS_TO_USD
+                ton_amount = round((amount * stars_to_usd) / ton_price, 5) if ton_price and ton_price > 0 else 0
                 
                 await update.message.reply_html(
-                    translate_text(
-                        f"💎 <b>Withdrawal Amount:</b> {amount} ⭐\n"
-                        f"💰 <b>TON Amount:</b> {ton_amount}\n\n"
-                        f"📍 <b>Enter your TON wallet address:</b>"
-                    )
+                    f"💎 Withdrawal Amount: {amount} ⭐\n"
+                    f"💰 Gram (prev. toncoin) Amount: {ton_amount}\n"
+                    f"📍 Enter your Gram (prev. toncoin) wallet address:"
                 )
         except ValueError:
             await update.message.reply_html(translate_text("❌ Please enter a valid number.", user_id=user_id))
@@ -484,31 +484,27 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             # Stars withdrawal: validate TON address
             if not is_valid_ton_address(text):
                 await update.message.reply_html(
-                    f"❌ <b>Invalid TON address!</b>\n\n{translate_text('Please enter a valid TON wallet address.', user_id=user_id)}"
+                    f"❌ <b>Invalid Gram (prev. toncoin) address!</b>\n\n{translate_text('Please enter a valid Gram (prev. toncoin) wallet address.', user_id=user_id)}"
                 )
                 return
             
             context.user_data['withdraw_address'] = text
             
             stars_amount = context.user_data.get('withdraw_amount', 0)
-            ton_amount = round(stars_amount * STARS_TO_TON, 8)
+            ton_price = await lc.get_ton_price_usd()
+            stars_to_usd = lc.STARS_TO_USD
+            ton_amount = round((stars_amount * stars_to_usd) / ton_price, 5) if ton_price and ton_price > 0 else 0
             
             keyboard = [
                 [
-                    InlineKeyboardButton(translate_text("✅ Confirm", user_id=user_id), callback_data="confirm_withdraw"),
-                    InlineKeyboardButton(translate_text("❌ Cancel", user_id=user_id), callback_data="cancel_withdraw"),
+                    InlineKeyboardButton("✅ Accept", callback_data="confirm_withdraw"),
+                    InlineKeyboardButton("❌ Reject", callback_data="cancel_withdraw"),
                 ]
             ]
             reply_markup = InlineKeyboardMarkup(keyboard)
             
             sent_summary = await update.message.reply_html(
-                translate_text(
-                    f"📋 <b>Withdrawal Summary:</b>\n\n"
-                    f"⭐ Stars: {stars_amount}\n"
-                    f"💎 TON: {ton_amount}\n"
-                    f"🏦 Address: <code>{text}</code>\n\n"
-                    f"Confirm withdrawal?"
-                ),
+                "Is this address correct?",
                 reply_markup=reply_markup
             )
             register_menu_owner(sent_summary, user_id)

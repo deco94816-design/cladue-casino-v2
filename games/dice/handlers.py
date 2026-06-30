@@ -222,21 +222,6 @@ async def complete_round(context, chat_id, user_id):
     game_emoji = GAME_CONFIG.get(game_type, {}).get('emoji', '🎲')
     copy_turn_markup = build_copy_turn_reply_markup(user_id, game_emoji)
 
-    p_score_temp = session['player_score']
-    target = session['points_target']
-    
-    ratio = p_score_temp / target
-    if ratio < 0.34: cm = "0.40x"
-    elif ratio < 0.50: cm = "0.55x"
-    elif ratio < 0.67: cm = "0.70x"
-    elif ratio < 0.84: cm = "0.85x"
-    else: cm = "0.95x"
-
-    round_markup = InlineKeyboardMarkup([
-        [copy_turn_markup.inline_keyboard[0][0]],
-        [InlineKeyboardButton(f"💰 Cash Out ({cm})", callback_data=f"cashout_{game_type}")]
-    ])
-
     # --- TIE ---
     if player_val == bot_val:
         b_score = session['bot_score']
@@ -251,7 +236,7 @@ async def complete_round(context, chat_id, user_id):
                 f"{user_link}, your turn!"
             ),
             parse_mode=ParseMode.HTML,
-            reply_markup=round_markup
+            reply_markup=copy_turn_markup
         )
         await start_round(context, chat_id, user_id)
         return
@@ -343,19 +328,6 @@ async def complete_round(context, chat_id, user_id):
 
     # --- ROUND CONTINUES ---
     else:
-        # Re-calculate ratio and markup just in case score changed
-        ratio = p_score / target
-        if ratio < 0.34: cm = "0.40x"
-        elif ratio < 0.50: cm = "0.55x"
-        elif ratio < 0.67: cm = "0.70x"
-        elif ratio < 0.84: cm = "0.85x"
-        else: cm = "0.95x"
-
-        round_markup = InlineKeyboardMarkup([
-            [copy_turn_markup.inline_keyboard[0][0]],
-            [InlineKeyboardButton(f"💰 Cash Out ({cm})", callback_data=f"cashout_{game_type}")]
-        ])
-
         await context.bot.send_message(
             chat_id=chat_id,
             text=(
@@ -363,7 +335,7 @@ async def complete_round(context, chat_id, user_id):
                 f"{user_link}, your turn!"
             ),
             parse_mode=ParseMode.HTML,
-            reply_markup=round_markup
+            reply_markup=copy_turn_markup
         )
         await start_round(context, chat_id, user_id)
 
@@ -422,60 +394,3 @@ async def handle_game_emoji(update: Update, context: ContextTypes.DEFAULT_TYPE):
         session['bot_value'] = bot_msg.dice.value
 
     await complete_round(context, chat_id, user_id)
-
-async def handle_cashout(update: Update, context: ContextTypes.DEFAULT_TYPE, game_type: str):
-    user_id = update.effective_user.id
-    query = update.callback_query
-    await query.answer()
-
-    async with game_locks[user_id]:
-        session = game_sessions.get(user_id)
-        if not session or session.get('game_type') != game_type:
-            await query.edit_message_text("❌ No active game found.")
-            return
-
-        p_score = session['player_score']
-
-        bet = session['bet']
-        target = session['points_target']
-        is_demo = session.get('is_demo', False)
-
-        ratio = p_score / target
-        if ratio < 0.34: cashout_multiplier = 0.40
-        elif ratio < 0.50: cashout_multiplier = 0.55
-        elif ratio < 0.67: cashout_multiplier = 0.70
-        elif ratio < 0.84: cashout_multiplier = 0.85
-        else: cashout_multiplier = 0.95
-
-        cashout_stars = int(bet * cashout_multiplier)
-        if cashout_stars < 1:
-            cashout_stars = 1
-        cashout_usd = cashout_stars * lc.STARS_TO_USD
-
-        profile = get_or_create_profile(user_id)
-        display_name = profile.get('display_name') or profile.get('username') or 'Player'
-        user_link = get_user_link(user_id, display_name)
-        b_score = session['bot_score']
-
-        if not is_demo:
-            paid = adjust_user_balance(user_id, cashout_stars, game=True)
-            if paid is False:
-                await query.edit_message_text("🔧 Casino maintenance. Please try again shortly.")
-                return
-            user_balances[user_id] = get_user_balance(user_id)
-            stats_game_type = 'arrow' if game_type == 'dart' else game_type
-            update_game_stats(user_id, stats_game_type, bet, cashout_stars, True)
-            save_last_game_settings(user_id, game_type, bet, session['mode'], target)
-
-        if user_id in game_sessions:
-            del game_sessions[user_id]
-
-        await query.edit_message_text(
-            f"💰 <b>Cashed Out!</b>\n\n"
-            f"👤 {user_link}\n"
-            f"📊 Score: {p_score}/{target} rounds won\n"
-            f"📈 Multiplier: {cashout_multiplier}x\n"
-            f"💵 Payout: +${cashout_usd:.2f} ({cashout_stars} ⭐)\n\n"
-            f"🤖 Bot score at cashout: {b_score}",
-            parse_mode=ParseMode.HTML
-        )

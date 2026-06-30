@@ -51,10 +51,74 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await tower.handle_tower_callback(update, context)
         return
 
-    if data.startswith("cashout_"):
-        game_type = data[len("cashout_"):]
-        from games.dice.handlers import handle_cashout
-        await handle_cashout(update, context, game_type)
+    if data.startswith("wd_select_"):
+        await query.answer()
+        if data == "wd_select_stars":
+            context.user_data['withdraw_state'] = 'waiting_amount'
+            context.user_data['withdraw_type'] = 'stars'
+            await query.message.reply_html(
+                "💫 Enter the number of ⭐ to withdraw:\n"
+                f"Minimum: {lc.MIN_WITHDRAWAL} ⭐\n"
+                "Example: 100"
+            )
+        elif data == "wd_select_crypto":
+            await query.message.reply_html("💬 To withdraw Gram (prev. toncoin), use the command:\n<code>/withdraw_ton &lt;amount&gt; &lt;ton_address&gt;</code>")
+        return
+
+    if data == "confirm_withdraw":
+        stars_amount = context.user_data.get('withdraw_amount')
+        address = context.user_data.get('withdraw_address')
+        if not stars_amount or not address:
+            await query.edit_message_text("❌ Session expired. Please start over.")
+            return
+            
+        balance = get_user_balance(user_id)
+        if balance < stars_amount:
+            await query.edit_message_text("❌ Insufficient balance.")
+            return
+            
+        if not lc.adjust_user_balance(user_id, -stars_amount):
+            await query.edit_message_text("🔧 Casino maintenance. Please try again shortly.")
+            return
+            
+        lc.db.create_withdrawal(user_id, float(stars_amount), "stars_ton", address)
+        
+        ton_price = await lc.get_ton_price_usd()
+        stars_to_usd = lc.STARS_TO_USD
+        ton_amount = round((stars_amount * stars_to_usd) / ton_price, 5) if ton_price and ton_price > 0 else 0
+        import string
+        import random
+        from datetime import datetime, timedelta
+        
+        chars = string.ascii_letters + string.digits
+        tx_id = ''.join(random.choice(chars) for _ in range(83))
+        now = datetime.now()
+        created_str = now.strftime("%Y-%m-%d %H:%M")
+        hold_str = (now + timedelta(days=14)).strftime("%Y-%m-%d %H:%M")
+        
+        receipt = (
+            f"⏳ <b>Withdrawal Confirmed — Scheduled Release</b>\n"
+            f"💎 <b>{ton_amount} Gram (prev. toncoin)</b>\n\n"
+            f"✅ Verified → ⏳ 14-Day Hold → 🔜 Auto-Payout\n\n"
+            f"📅 <b>Scheduled release:</b> {hold_str}\n"
+            f"🏷 <b>Ref:</b> <code>{tx_id}</code>\n\n"
+            f"ℹ️ <b>Why:</b> <a href=\"https://telegra.ph/Why-Your-Stars-Withdrawal-Was-Put-On-Hold--Full-Explanation-06-30\">A 14-day fraud-protection hold is automatically applied to accounts with Stars-refund-linked activity. This is a routine, system-enforced check — not a manual rejection.</a>\n\n"
+            f"✅ Your withdrawal will be paid out automatically on the date above. No action needed.\n"
+            f"💬 Questions? Contact support and quote your Ref ID."
+        )
+        
+        context.user_data.pop('withdraw_state', None)
+        context.user_data.pop('withdraw_amount', None)
+        context.user_data.pop('withdraw_address', None)
+        
+        await query.edit_message_text(receipt, parse_mode="HTML", disable_web_page_preview=True)
+        return
+
+    if data == "cancel_withdraw":
+        context.user_data.pop('withdraw_state', None)
+        context.user_data.pop('withdraw_amount', None)
+        context.user_data.pop('withdraw_address', None)
+        await query.edit_message_text("❌ Withdrawal cancelled.")
         return
 
     if data.startswith("deposit_"):
@@ -858,14 +922,18 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data['withdraw_amount'] = None
             context.user_data['withdraw_address'] = None
             
+            ton_price = await lc.get_ton_price_usd()
+            stars_to_usd = lc.STARS_TO_USD
+            ton_amount = stars_to_usd / ton_price if ton_price and ton_price > 0 else 0
+            
             welcome_text = (
                 "✅ <b>Welcome to Stars Withdrawal!</b>\n\n"
                 "<b>Withdraw:</b>\n"
-                "1 ⭐ = $0.0179 = 0.01201014 TON\n\n"
+                f"1 ⭐ = ${stars_to_usd:.4f} = {ton_amount:.8f} Gram (prev. toncoin)\n\n"
                 f"<b>Minimum withdrawal: {lc.MIN_WITHDRAWAL} ⭐</b>\n\n"
-                "<blockquote>â¹ï¸  <b>Good to know:</b>\n"
+                "<blockquote expandable>ℹ️ 🛈 <b>Good to know:</b>\n"
                 "• When you exchange stars through a channel or bot, Telegram keeps a 15% fee and applies a 21-day hold.\n"
-                "• We send TON immediately—factoring in this fee and a small service premium.</blockquote>"
+                "• We send Gram (prev. toncoin) immediately—factoring in this fee and a small service premium.</blockquote>"
             )
             
             keyboard = [

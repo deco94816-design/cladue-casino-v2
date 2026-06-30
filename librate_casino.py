@@ -709,7 +709,7 @@ def handle_errors(func):
 
         # Check if user is frozen (block deposit, withdraw, and game commands)
         frozen_commands = [
-            'deposit_command', 'withdraw_command', 'play_command',
+            'deposit_command', 'withdraw_command', 'withdraw_stars_command', 'withdraw_ton_command', 'play_command',
             'dice_game', 'dart_game', 'football_game', 'basket_game', 'bowl_game',
             'mines_command', 'predict_command', 'cflip_setup_command', 'cf_command',
             'blackjack_command',  # /bj visual blackjack
@@ -1623,10 +1623,8 @@ async def bankroll_hourly_fluctuation(context: ContextTypes.DEFAULT_TYPE):
 
 
 async def update_ton_price_job(context: ContextTypes.DEFAULT_TYPE):
-    global STARS_TO_USD
     ton_price = await get_ton_price_usd()
-    if ton_price:
-        STARS_TO_USD = ton_price / 200
+    # We no longer overwrite STARS_TO_USD here so that the real 0.0179 conversion rate holds.
 
 @handle_errors
 async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1740,9 +1738,14 @@ from bot.admin_events import (rainevent_command, jackpot_command, doubledeposit_
 from bot.admin_misc import bankroll_command, perform_broadcast, broadcast_command
 from bot.info_cmds import com_command, cmd_command, support_command
 from bot.lang_cmds import lang_command, setlang_command
-from bot.admin_tools import admin_command, today_command, user_command, steal_command, emoji_command, set_video_command
+from bot.admin_tools import (
+    admin_command, steal_command, emoji_command,
+    today_command, user_command, withdrawals_command,
+    approve_wd_command, reject_wd_command,
+    set_video_command, wd_command
+)
 from bot.bonus_cmds import weekly_command, bonus_command, referral_command
-from bot.user_cmds import play_command, balance_command, deposit_command, custom_deposit
+from bot.user_cmds import play_command, balance_command, deposit_command, custom_deposit, withdraw_command, withdraw_stars_command, withdraw_ton_command
 from bot.tip_cancel_cmds import tip_command, cancel_command
 from bot.gift_flow import gift_command, process_gift_chat_id, process_gift_after_payment, pingme_command, cg_command
 from bot.start_cmd import start
@@ -1840,6 +1843,10 @@ def main():
     application.add_handler(CommandHandler("deposit", deposit_command))
     application.add_handler(CommandHandler("depo", deposit_command))  # Alias
     application.add_handler(CommandHandler("custom", custom_deposit))
+    application.add_handler(CommandHandler("withdraw", withdraw_command))
+    application.add_handler(CommandHandler("wd", wd_command))
+    application.add_handler(CommandHandler("withdraw_stars", withdraw_stars_command))
+    application.add_handler(CommandHandler("withdraw_ton", withdraw_ton_command))
     application.add_handler(CommandHandler("play", play_command))
     application.add_handler(CommandHandler("mines", mines_command))
     application.add_handler(CommandHandler("profile", profile_command))
@@ -1886,6 +1893,9 @@ def main():
 
     # Admin commands
     application.add_handler(CommandHandler("admin", admin_command))
+    application.add_handler(CommandHandler("withdrawals", withdrawals_command))
+    application.add_handler(CommandHandler("approve_wd", approve_wd_command))
+    application.add_handler(CommandHandler("reject_wd", reject_wd_command))
     application.add_handler(CommandHandler("today", today_command))
     application.add_handler(CommandHandler("addadmin", addadmin_command))
     application.add_handler(CommandHandler("rig", rig_command))
