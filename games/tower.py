@@ -48,6 +48,22 @@ async def tower_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if 'tower_game' in context.user_data:
         del context.user_data['tower_game']
         
+    bal = int(lc.get_user_balance(user_id))
+    bet_amount, error_msg = lc.parse_bet_arg(context.args, bal)
+    
+    if error_msg:
+        await update.message.reply_html(lc.translate_text(error_msg, user_id=user_id))
+        return
+        
+    if bet_amount is not None:
+        if bet_amount > bal and not lc.is_admin(user_id):
+            await update.message.reply_html(f"❌ Insufficient balance!")
+            return
+            
+        mock_query = lc.MockCallbackQuery(update)
+        await _start_active_game(mock_query, context, bet_amount, current_diff)
+        return
+        
     await _show_main_menu(update, context, current_diff)
 
 async def _show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, diff: str):

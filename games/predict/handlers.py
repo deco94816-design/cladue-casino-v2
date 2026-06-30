@@ -127,20 +127,12 @@ async def predict_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     balance = get_user_balance(user_id)
 
-    # Parse bet from args
-    bet = PREDICT_DEFAULT_BET
-    if context.args and len(context.args) > 0:
-        arg = context.args[0].lower()
-        if arg == 'all':
-            bet = int(balance)
-        elif arg == 'half':
-            bet = int(balance / 2)
-        else:
-            try:
-                bet = int(arg)
-            except ValueError:
-                await update.message.reply_html(t("invalid_bet_amount", user_id=user_id))
-                return
+    bet_amount, error_msg = lc.parse_bet_arg(context.args, balance)
+    if error_msg:
+        await update.message.reply_html(t(error_msg, user_id=user_id) if "❌" not in error_msg else error_msg)
+        return
+        
+    bet = bet_amount if bet_amount is not None else PREDICT_DEFAULT_BET
 
     if bet < PREDICT_MIN_BET:
         bet = PREDICT_MIN_BET

@@ -243,20 +243,20 @@ async def blackjack_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_html(t("bj_insufficient", user_id=user_id))
         return
 
-    # Check for inline amount: /bj 100
-    if context.args:
-        try:
-            bet = int(context.args[0])
-            if bet < 10:
-                await update.message.reply_html(t("bj_min_bet", user_id=user_id))
-                return
-            if balance < bet:
-                await update.message.reply_html(t("bj_insufficient2", user_id=user_id, balance=balance))
-                return
-            await bj_start_game(context, update, user_id, bet)
+    bet_amount, error_msg = lc.parse_bet_arg(context.args, balance)
+    if error_msg:
+        await update.message.reply_html(t(error_msg, user_id=user_id) if "❌" not in error_msg else error_msg)
+        return
+        
+    if bet_amount is not None:
+        if bet_amount < 10:
+            await update.message.reply_html(t("bj_min_bet", user_id=user_id))
             return
-        except ValueError:
-            pass
+        if bet_amount > balance and not is_admin(user_id):
+            await update.message.reply_html(t("bj_insufficient2", user_id=user_id, balance=balance))
+            return
+        await bj_start_game(context, update, user_id, bet_amount)
+        return
 
     # Build bet menu dynamically based on balance
     reply_markup = get_bj_bet_keyboard(balance, user_id)

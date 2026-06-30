@@ -103,6 +103,29 @@ async def claw_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     balance = int(lc.get_user_balance(user_id))
+    
+    bet_amount, error_msg = lc.parse_bet_arg(context.args, balance)
+    if error_msg:
+        await update.message.reply_html(lc.translate_text(error_msg, user_id=user_id))
+        return
+        
+    if bet_amount is not None:
+        if bet_amount > balance and not lc.is_admin(user_id):
+            await update.message.reply_html(f"❌ Insufficient balance!\nYour balance: <b>{balance:,} ⭐</b>\nBet amount: <b>{bet_amount:,} ⭐</b>")
+            return
+            
+        selected_toy = "2x"
+        keyboard = _build_claw_play_keyboard(bet_amount, selected_toy)
+        text = (
+            "🕹 <b>Claw Machine</b>\n\n"
+            f"Selected Toy: {TOYS[selected_toy]['emoji']} {selected_toy}\n\n"
+            f"Bet: ⭐{bet_amount:,}\n\n"
+            f"⭐ Current Balance: {balance:,}"
+        )
+        sent = await update.message.reply_html(text, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+        lc.register_menu_owner(sent, user_id)
+        return
+
     unique_buttons = _get_unique_buttons(balance)
     reply_markup = _build_bet_keyboard(unique_buttons, balance)
     

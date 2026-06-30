@@ -68,24 +68,12 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE, game_ty
         
         balance = get_user_balance(user_id)
         
-        bet_amount = None
-        if context.args and len(context.args) > 0:
-            arg = context.args[0].lower()
-            if arg == 'all':
-                bet_amount = int(balance)
-            elif arg == 'half':
-                bet_amount = int(balance / 2)
-            else:
-                try:
-                    bet_amount = int(arg)
-                except ValueError:
-                    await update.message.reply_html(translate_text("❌ Invalid bet amount! Use a number, 'all', or 'half'.", user_id=user_id))
-                    return
-            
-            if bet_amount < 1:
-                await update.message.reply_html(translate_text("❌ Bet amount must be at least 1 ⭐", user_id=user_id))
-                return
-            
+        bet_amount, error_msg = lc.parse_bet_arg(context.args, balance)
+        if error_msg:
+            await update.message.reply_html(translate_text(error_msg, user_id=user_id))
+            return
+        
+        if bet_amount is not None:
             if bet_amount > balance and not is_admin(user_id):
                 await update.message.reply_html(
                     f"❌ Insufficient balance!\n"

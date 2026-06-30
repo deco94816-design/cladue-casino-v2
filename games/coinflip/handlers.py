@@ -127,56 +127,56 @@ async def cf_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     balance = get_user_balance(user_id)
 
-    # Check args for custom bet
-    args = context.args
-    if args:
-        try:
-            bet_amount = int(args[0])
-            if bet_amount <= 0:
-                await update.message.reply_html(t("bet_greater_than_zero", user_id=user_id))
-                return
-            if balance < bet_amount:
-                await update.message.reply_html(f"❌ Insufficient balance!\n💵 Your balance: <b>{balance:,} ⭐</b>")
-                return
-            
-            await update.message.delete()
-            context.user_data['cf_bet'] = bet_amount
-            profile = get_or_create_profile(user_id)
-            display_name = profile.get('display_name') or profile.get('username') or 'Player'
-            user_link = get_user_link(user_id, display_name)
-            
-            text = (
-                f"🌑 Coin Flip game by {user_link}\n\n"
-                f"Bet: {bet_amount:,} ⭐\n"
-                f"Multiplier: ×{CF_MULTIPLIER}"
-            )
-            
-            keyboard = [
-                [InlineKeyboardButton("🤖  Play against bot", callback_data="cf_play_bot")],
-                [InlineKeyboardButton("🔴  Cancel game", callback_data="cf_cancel_challenge")]
-            ]
-            
-            sent_msg = await context.bot.send_message(
-                chat_id=update.message.chat_id,
-                text=text,
-                reply_markup=InlineKeyboardMarkup(keyboard),
-                parse_mode="HTML"
-            )
-            
-            context.job_queue.run_once(
-                cf_challenge_timeout, 
-                60, 
-                data={
-                    'chat_id': update.message.chat_id, 
-                    'message_id': sent_msg.message_id,
-                    'user_id': user_id,
-                    'bet_stars': bet_amount
-                },
-                name=f"cf_timeout_{sent_msg.message_id}"
-            )
+    bet_amount, error_msg = lc.parse_bet_arg(context.args, balance)
+    if error_msg:
+        await update.message.reply_html(t(error_msg, user_id=user_id) if "❌" not in error_msg else error_msg)
+        return
+        
+    if bet_amount is not None:
+        if bet_amount > balance and not is_admin(user_id):
+            await update.message.reply_html(f"❌ Insufficient balance!\n💵 Your balance: <b>{balance:,} ⭐</b>")
             return
-        except ValueError:
+            
+        try:
+            await update.message.delete()
+        except Exception:
             pass
+            
+        context.user_data['cf_bet'] = bet_amount
+        profile = get_or_create_profile(user_id)
+        display_name = profile.get('display_name') or profile.get('username') or 'Player'
+        user_link = get_user_link(user_id, display_name)
+        
+        text = (
+            f"🌑 Coin Flip game by {user_link}\n\n"
+            f"Bet: {bet_amount:,} ⭐\n"
+            f"Multiplier: ×{CF_MULTIPLIER}"
+        )
+        
+        keyboard = [
+            [InlineKeyboardButton("🤖  Play against bot", callback_data="cf_play_bot")],
+            [InlineKeyboardButton("🔴  Cancel game", callback_data="cf_cancel_challenge")]
+        ]
+        
+        sent_msg = await context.bot.send_message(
+            chat_id=update.message.chat_id,
+            text=text,
+            reply_markup=InlineKeyboardMarkup(keyboard),
+            parse_mode="HTML"
+        )
+        
+        context.job_queue.run_once(
+            cf_challenge_timeout, 
+            60, 
+            data={
+                'chat_id': update.message.chat_id, 
+                'message_id': sent_msg.message_id,
+                'user_id': user_id,
+                'bet_stars': bet_amount
+            },
+            name=f"cf_timeout_{sent_msg.message_id}"
+        )
+        return
 
     # No args or invalid arg, show the menu
     use_stars = context.user_data.get('cf_use_stars', False)
